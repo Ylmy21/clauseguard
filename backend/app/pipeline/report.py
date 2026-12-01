@@ -1,0 +1,69 @@
+"""报告组装：三分类汇总、关闭步骤、申请草稿（只起草，不代发）。"""
+
+from collections import Counter
+
+from ..schemas import Finding, Report, ReviewRequest, Slice
+
+CLASS_LABEL = {
+    "suspected_overreach": "疑似越权",
+    "optional": "可选",
+    "necessary": "必要",
+}
+
+WITHDRAW_DRAFT = """致{app}：
+
+本人系贵方 App 用户。根据《中华人民共和国个人信息保护法》第十五条，本人现撤回
+此前就贵方处理本人个人信息作出的同意。请停止基于该同意的个人信息处理活动，
+并依法删除相关个人信息，同时告知处理结果。
+
+用户姓名：＿＿＿＿　联系方式：＿＿＿＿
+日期：＿＿年＿＿月＿＿日
+"""
+
+DELETE_DRAFT = """致{app}：
+
+本人系贵方 App 用户。根据《中华人民共和国个人信息保护法》第四十七条，本人请求
+贵方删除本人的个人信息（范围：＿＿＿＿，如账号资料、上传照片、位置记录等）。
+请于法定期限内予以处理并告知结果。
+
+用户姓名：＿＿＿＿　联系方式：＿＿＿＿
+日期：＿＿年＿＿月＿＿日
+"""
+
+
+def build(
+    findings: list[Finding],
+    slices: list[Slice],
+    req: ReviewRequest,
+    elapsed_ms: int,
+    blocked: int,
+    perms: dict,
+) -> Report:
+    for f in findings:
+        meta = (perms or {}).get(f.permission) or {}
+        f.risk = meta.get("risk", "")
+        f.ios_steps = meta.get("ios_steps", "")
+        f.android_steps = meta.get("android_steps", "")
+
+    counts = Counter(f.classification for f in findings)
+    app = req.app_name or "该 App"
+    summary = (
+        f"共切分 {len(slices)} 条条款，命中权限相关条款 {len(findings)} 条："
+        f"疑似越权 {counts['suspected_overreach']} 条、"
+        f"可选 {counts['optional']} 条、必要 {counts['necessary']} 条。"
+        + (f"另有 {blocked} 条结论因引文无法与原文逐字核对而被拦截，未予展示。" if blocked else "")
+    )
+    return Report(
+        app_name=req.app_name,
+        app_category=req.app_category,
+        summary=summary,
+        findings=findings,
+        blocked_count=blocked,
+        elapsed_ms=elapsed_ms,
+        input_chars=sum(len(s.text) for s in slices),
+        slices=slices,
+        drafts={
+            "withdraw": WITHDRAW_DRAFT.format(app=app),
+            "delete": DELETE_DRAFT.format(app=app),
+        },
+    )

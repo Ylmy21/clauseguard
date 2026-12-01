@@ -1,0 +1,65 @@
+# 《常见类型移动互联网应用程序必要个人信息范围规定》（网信办、工信部等四部门，2021，共 39 类）
+#
+# ⚠️ 法规库负责人注意：
+#   1. 目前只收录部分类别作为示例，需补全其余类别；
+#   2. 所有条目须对照官方发布原文逐条核验后，方可用于正式判定；
+#   3. necessary_personal_info 为规定原文（“无须个人信息”记为 []）；
+#      necessary_permissions 是我们把上述信息映射到 App 权限的自建对照表，同样需人工核验。
+
+拍摄美化:
+  basic_function: 照片的拍摄、编辑与美化
+  necessary_personal_info: []
+  necessary_permissions: []
+
+网络直播:
+  basic_function: 直播的发布与观看
+  necessary_personal_info: [] # 主播和观看用户均无须
+  necessary_permissions: []
+
+短视频:
+  basic_function: 短视频的发布与浏览
+  necessary_personal_info: []
+  necessary_permissions: []
+
+新闻资讯:
+  basic_function: 新闻资讯的浏览
+  necessary_personal_info: []
+  necessary_permissions: []
+
+电子邮件:
+  basic_function: 电子邮件收发
+  necessary_personal_info: [电子邮件地址]
+  necessary_permissions: []
+
+即时通信:
+  basic_function: 消息收发
+  necessary_personal_info: [注册用户移动电话号码, 账号信息]
+  necessary_permissions: [通讯录]
+
+网上购物:
+  basic_function: 购买商品
+  necessary_personal_info: [注册用户移动电话号码, 收货人姓名（名称）, 收货地址, 联系电话]
+  necessary_permissions: [位置]
+
+网络支付:
+  basic_function: 支付款项
+  necessary_personal_info: [注册用户移动电话号码, 收款人姓名（名称）, 账号信息]
+  necessary_permissions: []
+
+地图导航:
+  basic_function: 定位与路线导航
+  necessary_personal_info: [位置信息, 出发地, 到达地]
+  necessary_permissions: [位置]
+
+网络约车:
+  basic_function: 网络预约出租汽车服务
+  necessary_personal_info:
+    [注册用户移动电话号码, 乘车人出发地, 到达地, 位置信息, 行踪轨迹, 支付信息]
+  necessary_permissions: [位置]
+
+求职招聘:
+  basic_function: 求职与招聘信息发布
+  necessary_personal_info: [注册用户移动电话号码, 求职者简历信息]
+  necessary_permissions: []
+
+# TODO: 补全其余类别（规定共 39 类），如 网络约车/网络游戏/问答/女性健康/演出票务 等

@@ -1,0 +1,68 @@
+# 权限词表：关键词命中 → 进入 LLM 判定；ios/android 步骤与 risk 用于报告输出。
+# ⚠️ 关闭步骤随系统版本变化，试用前需逐条核对；关键词由人工维护，发现漏召回及时补充。
+
+通讯录:
+  keywords: [通讯录, 联系人, 好友列表]
+  risk: 可能读取你的社交关系，用于推荐好友或提供给第三方 SDK
+  ios_steps: 设置 → 隐私与安全性 → 通讯录 → 关闭对应 App
+  android_steps: 设置 → 应用管理 → 选择该 App → 权限 → 通讯录 → 不允许
+
+位置:
+  keywords: [位置信息, 地理位置, 定位, 行踪轨迹]
+  risk: 可能记录你去过的地方；行踪轨迹属于敏感个人信息
+  ios_steps: 设置 → 隐私与安全性 → 定位服务 → 关闭对应 App
+  android_steps: 设置 → 应用管理 → 选择该 App → 权限 → 位置 → 不允许
+
+相机:
+  keywords: [相机权限, 调用摄像头, 使用相机]
+  risk: 可能在你不知情时调用摄像头
+  ios_steps: 设置 → 隐私与安全性 → 相机 → 关闭对应 App
+  android_steps: 设置 → 应用管理 → 选择该 App → 权限 → 相机 → 不允许
+
+麦克风:
+  keywords: [麦克风, 录音]
+  risk: 可能录制环境声音或通话内容
+  ios_steps: 设置 → 隐私与安全性 → 麦克风 → 关闭对应 App
+  android_steps: 设置 → 应用管理 → 选择该 App → 权限 → 麦克风 → 不允许
+
+相册:
+  keywords: [相册, 照片库, 读取图片, 访问图片]
+  risk: 可能读取你保存的照片；照片可能被用于分析或训练
+  ios_steps: 设置 → 隐私与安全性 → 照片 → 关闭对应 App
+  android_steps: 设置 → 应用管理 → 选择该 App → 权限 → 照片和视频 → 不允许
+
+短信:
+  keywords: [短信, 短信息内容]
+  risk: 可能读取验证码和聊天记录，属于高敏感权限
+  ios_steps: iOS 不向普通 App 开放短信权限；如收到异常提示请检查描述文件
+  android_steps: 设置 → 应用管理 → 选择该 App → 权限 → 短信 → 不允许
+
+通话记录:
+  keywords: [通话记录, 通话详单]
+  risk: 可能读取你与谁在何时通过话
+  ios_steps: iOS 不向普通 App 开放通话记录权限
+  android_steps: 设置 → 应用管理 → 选择该 App → 权限 → 通话记录 → 不允许
+
+存储:
+  keywords: [存储空间, 读取文件, 读写手机存储, SD卡]
+  risk: 可能扫描你在本机保存的其他文件
+  ios_steps: 设置 → 隐私与安全性 → 文件和文件夹（或「照片」）→ 关闭对应 App
+  android_steps: 设置 → 应用管理 → 选择该 App → 权限 → 存储和空间 → 不允许
+
+剪贴板:
+  keywords: [剪贴板]
+  risk: 可能读取你复制的内容（含复制的密码、验证码）
+  ios_steps: 设置 → 隐私与安全性 → 粘贴自其他 App → 关闭对应 App（iOS 16+）
+  android_steps: 部分系统在读取时弹提示；可在 权限 → 更多权限 里关闭剪贴板
+
+日历:
+  keywords: [日历, 日程信息]
+  risk: 可能读取你的行程安排
+  ios_steps: 设置 → 隐私与安全性 → 日历 → 关闭对应 App
+  android_steps: 设置 → 应用管理 → 选择该 App → 权限 → 日历 → 不允许
+
+设备信息:
+  keywords: [设备信息, 设备标识符, IMEI, Android ID, IDFA, MAC地址]
+  risk: 设备标识符可用于跨 App 广告追踪
+  ios_steps: 设置 → 隐私与安全性 → 跟踪 → 关闭「允许 App 请求跟踪」
+  android_steps: 设置 → 隐私 → 广告 → 删除广告 ID（Android 12+）
