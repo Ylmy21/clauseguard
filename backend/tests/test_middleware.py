@@ -46,3 +46,13 @@ def test_security_headers():
     assert resp.headers["X-Content-Type-Options"] == "nosniff"
     assert "default-src 'self'" in resp.headers["Content-Security-Policy"]
     assert resp.headers["X-Frame-Options"] == "DENY"
+
+
+def test_health_deep_mock():
+    """mock 模式下 deep 检查应可达（无需模型）。"""
+    from app.main import app
+
+    resp = TestClient(app).get("/api/health", params={"deep": 1})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["llm"]["reachable"] is True

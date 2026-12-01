@@ -95,8 +95,11 @@ class OpenAILLM:
     def __init__(self, base_url: str, model: str, api_key: str):
         self.client = OpenAI(base_url=base_url, api_key=api_key, timeout=120)
         self.model = model
+        self.base_url = base_url
 
     def judge(self, candidates: list[Candidate], category_info: dict, perms: dict) -> list[Finding]:
+        if not candidates:  # 无候选不调模型，省 token 也省时间
+            return []
         content = self.client.chat.completions.create(
             model=self.model,
             messages=[
@@ -104,8 +107,16 @@ class OpenAILLM:
                 {"role": "user", "content": _build_prompt(candidates, category_info)},
             ],
             temperature=0,
-        ).choices[0].message.content or "[]"
-        return _parse_findings(_extract_json_array(content), candidates)
+        ).choices[0].message.content or ""
+        content = content.strip()
+        items = _extract_json_array(content)
+        if not items and "[" not in content:
+            # 输出里连数组都没有 → 大概率不是「无结论」而是解析失败，显式报错而不是静默空报告
+            raise PipelineError(
+                "模型输出无法解析为 JSON",
+                hint="请重试一次；若反复出现，换 LLM_PROVIDER/更大模型，或查看服务端日志。",
+            )
+        return _parse_findings(items, candidates)
 
 
 def _build_prompt(candidates: list[Candidate], category_info: dict) -> str:
@@ -181,10 +192,11 @@ def _parse_findings(items: list, candidates: list[Candidate]) -> list[Finding]:
     return findings
 
 
-def get_llm(settings):
+def resolve_endpoint(settings) -> tuple[str, str, str] | None:
+    """返回 (base_url, model, api_key)；mock 返回 None；配置错误抛 PipelineError。"""
     provider = (settings.llm_provider or "mock").lower()
     if provider == "mock":
-        return MockLLM()
+        return None
     if provider == "openai_compatible":
         base_url = settings.llm_base_url
         model = settings.llm_model
@@ -210,4 +222,11 @@ def get_llm(settings):
             f"未知 LLM_PROVIDER: {provider}",
             hint="可选：mock / ollama / zhipu / deepseek / dashscope / moonshot / openai_compatible",
         )
-    return OpenAILLM(base_url, model, api_key)
+    return base_url, model, api_key
+
+
+def get_llm(settings):
+    endpoint = resolve_endpoint(settings)
+    if endpoint is None:
+        return MockLLM()
+    return OpenAILLM(*endpoint)

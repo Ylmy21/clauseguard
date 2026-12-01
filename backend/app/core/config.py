@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     fetch_timeout: int = 10
     fetch_interval: float = 3.0
     rate_limit_per_minute: int = 20  # 0 关闭限流
+    log_level: str = "INFO"  # DEBUG 可看各阶段明细
 
 
 settings = Settings()

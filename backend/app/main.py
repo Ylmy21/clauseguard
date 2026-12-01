@@ -1,5 +1,7 @@
+import logging
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -9,10 +11,16 @@ from .core.config import settings
 from .errors import PipelineError
 from .middleware import RateLimitMiddleware, SecurityHeadersMiddleware
 from .pipeline import run_review
+from .pipeline import llm as llm_mod
 from .pipeline import rules as rules_mod
 from .schemas import FeedbackRequest, ReviewRequest
 
-app = FastAPI(title="ClauseGuard 条款卫士", version="0.2.0")
+logging.basicConfig(
+    level=getattr(logging, settings.log_level.upper(), logging.INFO),
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+
+app = FastAPI(title="ClauseGuard 条款卫士", version="0.2.1")
 
 # 后添加的在外层：安全头覆盖所有响应（含错误），限流只拦 POST /api/review
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -21,8 +29,31 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 
 @app.get("/api/health")
-def health():
-    return {"status": "ok", "llm_provider": settings.llm_provider, "version": app.version}
+def health(deep: bool = False):
+    """deep=1 时顺带探测 LLM 端点连通性（调试用，不产生 token 消耗）。"""
+    out = {"status": "ok", "llm_provider": settings.llm_provider, "version": app.version}
+    if deep:
+        out["llm"] = _check_llm()
+    return out
+
+
+def _check_llm() -> dict:
+    try:
+        endpoint = llm_mod.resolve_endpoint(settings)
+    except PipelineError as e:
+        return {"reachable": False, "detail": str(e)}
+    if endpoint is None:
+        return {"reachable": True, "detail": "mock 模式，无需模型"}
+    base_url, _model, api_key = endpoint
+    try:
+        resp = httpx.get(
+            base_url.rstrip("/") + "/models",
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=3,
+        )
+        return {"reachable": resp.status_code < 500, "detail": f"HTTP {resp.status_code}"}
+    except Exception as e:
+        return {"reachable": False, "detail": str(e)}
 
 
 @app.get("/api/categories")

@@ -8,12 +8,15 @@
 """
 
 import base64
+import logging
 import time
 
 from ..core.config import Settings
 from ..errors import PipelineError, RedactionLeak
 from ..schemas import Report, ReviewRequest
 from . import desensitize, fetcher, llm, ocr, report, risk_clauses, rules, splitter, verify
+
+log = logging.getLogger("clauseguard.pipeline")
 
 MAX_TEXT_CHARS = 200_000  # 约 20 万字，超出建议分段
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -60,9 +63,17 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
         "known": req.app_category in cats,
         **(cats.get(req.app_category) or {}),
     }
+    candidates = rules.find_candidates(slices, perms)
+    log.info(
+        "stage=input mode=%s chars=%d masked=%d slices=%d candidates=%d category=%s known=%s",
+        req.mode, len(text), len(masked_entities), len(slices), len(candidates),
+        req.app_category, category_info["known"],
+    )
 
     # 4) 判定：LLM（权限必要性）+ 确定性规则（风险条款）
-    findings = llm.get_llm(settings).judge(rules.find_candidates(slices, perms), category_info, perms)
+    t_llm = time.perf_counter()
+    findings = llm.get_llm(settings).judge(candidates, category_info, perms)
+    llm_ms = int((time.perf_counter() - t_llm) * 1000)
     findings += risk_clauses.find(slices)
 
     # 5) 引文核验：逐字匹配，不匹配 → 拦截
@@ -74,6 +85,11 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
             verified.append(f)
         else:
             blocked += 1
+            log.warning("引文核验未通过，已拦截 kind=%s slice=%s quote=%.60s", f.kind, f.slice_id, f.quote)
+    log.info(
+        "stage=judge provider=%s llm_ms=%d findings=%d verified=%d blocked=%d",
+        settings.llm_provider, llm_ms, len(findings), len(verified), blocked,
+    )
 
     # 6) 组装报告（含关闭步骤与申请草稿）
     rep = report.build(

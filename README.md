@@ -51,7 +51,7 @@ uvicorn app.main:app --reload --port 8000
 | `deploy/` | docker-compose + Caddyfile（公网部署） | 后端开发 |
 | `scripts/` | 一键启动（dev.bat / dev.sh） | 全组 |
 | `.github/workflows/` | CI：push/PR 自动跑单测 | — |
-| `docs/` | 决策记录、评测方案、伦理风险应对清单、部署方案 | 全组 |
+| `docs/` | 决策记录、评测方案、伦理风险应对清单、部署方案、**不足与调试清单** | 全组 |
 
 ## 功能一览（v0.2）
 
@@ -75,6 +75,10 @@ uvicorn app.main:app --reload --port 8000
   方便在无模型环境下开发、测试与演示。
 
 ## 已知边界
+
+> 完整的现状缺口（P0/P1/P2 分级、19 项待办）与**故障排查速查表**见
+> [docs/不足与调试清单.md](docs/不足与调试清单.md)。最要紧的三件：
+> 真模型链路未验证、长协议会撑爆上下文（需分批）、姓名脱敏缺失。
 
 - 姓名脱敏尚未接 NER（当前为正则 + 词表），已在伦理清单中登记为待办。
 - 39 类的 `necessary_personal_info` 已按官方原文核验（2026-12-01）；`necessary_permissions`
