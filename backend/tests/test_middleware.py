@@ -1,0 +1,48 @@
+"""限流与安全响应头。"""
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.middleware import RateLimitMiddleware, SecurityHeadersMiddleware
+
+
+def test_rate_limit_kicks_in():
+    app = FastAPI()
+
+    @app.post("/ping")
+    def ping():
+        return {"ok": True}
+
+    app.add_middleware(RateLimitMiddleware, path_prefix="/ping", limit=3, window=60)
+    client = TestClient(app)
+    codes = []
+    for _ in range(5):
+        codes.append(client.post("/ping").status_code)
+    assert codes[:3] == [200, 200, 200]
+    assert codes[3:] == [429, 429]
+
+
+def test_rate_limit_ignores_other_paths():
+    app = FastAPI()
+
+    @app.get("/other")
+    def other():
+        return {"ok": True}
+
+    app.add_middleware(RateLimitMiddleware, path_prefix="/api/review", limit=1, window=60)
+    client = TestClient(app)
+    assert all(client.get("/other").status_code == 200 for _ in range(5))
+
+
+def test_security_headers():
+    app = FastAPI()
+
+    @app.get("/x")
+    def x():
+        return {"ok": True}
+
+    app.add_middleware(SecurityHeadersMiddleware)
+    resp = TestClient(app).get("/x")
+    assert resp.headers["X-Content-Type-Options"] == "nosniff"
+    assert "default-src 'self'" in resp.headers["Content-Security-Policy"]
+    assert resp.headers["X-Frame-Options"] == "DENY"

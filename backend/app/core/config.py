@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     ocr_backend: str = "rapidocr"
     fetch_timeout: int = 10
     fetch_interval: float = 3.0
+    rate_limit_per_minute: int = 20  # 0 关闭限流
 
 
 settings = Settings()

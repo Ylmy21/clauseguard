@@ -1,17 +1,20 @@
-"""端到端（Mock 模式）：全流程跑通 + 引文可核验 + 脱敏不泄漏。
+"""端到端（Mock 模式）：全流程跑通 + 权限与风险条款 + 引文可核验 + 脱敏不泄漏。
 
 Mock 模式不依赖模型，CI / 无网环境可跑。真模型判定质量由 evaluation/ 评测。
 """
 
+import pytest
+
 from app.core.config import Settings
+from app.errors import PipelineError
 from app.pipeline import run_review
 from app.pipeline.verify import verify_finding
 from app.schemas import ReviewRequest
 
 TEXT = (
     "启用滤镜前，须允许读取通讯录。为改善服务，我们可能与第三方 SDK 共享你的设备信息用于广告推荐。"
-    "你上传的照片可能用于模型训练。如需联系客服，可拨打 13812345678。"
-    "我们不会将上述信息用于其他用途。"
+    "你上传的照片可能用于模型训练。会员到期后将自动续费。"
+    "如需联系客服，可拨打 13812345678。我们不会将上述信息用于其他用途。"
 )
 
 
@@ -22,15 +25,32 @@ def _settings() -> Settings:
 def test_end_to_end_mock():
     req = ReviewRequest(mode="text", text=TEXT, app_category="拍摄美化", app_name="示例美颜")
     rep = run_review(req, _settings())
-    # 拍摄美化类无须个人信息 → 通讯录应判疑似越权
-    perms = {f.permission for f in rep.findings}
+    perms = {f.permission for f in rep.findings if f.kind == "permission"}
+    risks = {f.clause_type for f in rep.findings if f.kind == "risk_clause"}
+    # 拍摄美化类无须个人信息 → 通讯录应判疑似越权；相机为必要
     assert "通讯录" in perms
-    assert all(f.classification in ("necessary", "optional", "suspected_overreach") for f in rep.findings)
+    # 风险条款：第三方共享 / AI训练 / 自动续费
+    assert {"第三方共享", "AI训练", "自动续费"} <= risks
     # 每条结论的引文都能在其切片中逐字核验
     smap = {s.slice_id: s.text for s in rep.slices}
     for f in rep.findings:
         assert verify_finding(f.quote, smap[f.slice_id]), f"引文不可核验: {f.quote}"
     assert rep.blocked_count == 0
+
+
+def test_necessary_camera_not_flagged():
+    text = "使用滤镜前需允许使用相机进行拍摄。"
+    req = ReviewRequest(mode="text", text=text, app_category="拍摄美化", app_name="示例美颜")
+    rep = run_review(req, _settings())
+    f = next(f for f in rep.findings if f.permission == "相机")
+    assert f.classification == "necessary"
+
+
+def test_unknown_category_defaults_optional():
+    req = ReviewRequest(mode="text", text="启用滤镜前，须允许读取通讯录。", app_category="太空舱导航", app_name="X")
+    rep = run_review(req, _settings())
+    f = next(f for f in rep.findings if f.permission == "通讯录")
+    assert f.classification == "optional"
 
 
 def test_phone_desensitized_before_anything():
@@ -41,18 +61,14 @@ def test_phone_desensitized_before_anything():
     assert "【已脱敏:手机号】" in "".join(s.text for s in rep.slices)
 
 
-def test_necessary_permission_not_flagged():
-    text = "为提供导航服务，我们需要获取你的位置信息与出发地、到达地。"
-    req = ReviewRequest(mode="text", text=text, app_category="地图导航", app_name="示例地图")
-    rep = run_review(req, _settings())
-    f = next(f for f in rep.findings if f.permission == "位置")
-    assert f.classification == "necessary"
+def test_input_too_long_rejected():
+    with pytest.raises(PipelineError):
+        run_review(
+            ReviewRequest(mode="text", text="字" * 200_001, app_category="拍摄美化"),
+            _settings(),
+        )
 
 
 def test_missing_input():
-    import pytest
-
-    from app.errors import PipelineError
-
     with pytest.raises(PipelineError):
         run_review(ReviewRequest(mode="text", text="  ", app_category="拍摄美化"), _settings())

@@ -4,21 +4,25 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
+from . import stats
 from .core.config import settings
 from .errors import PipelineError
+from .middleware import RateLimitMiddleware, SecurityHeadersMiddleware
 from .pipeline import run_review
 from .pipeline import rules as rules_mod
-from .schemas import ReviewRequest
+from .schemas import FeedbackRequest, ReviewRequest
 
-app = FastAPI(title="ClauseGuard 条款卫士", version="0.1.0")
-app.add_middleware(
-    CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
-)
+app = FastAPI(title="ClauseGuard 条款卫士", version="0.2.0")
+
+# 后添加的在外层：安全头覆盖所有响应（含错误），限流只拦 POST /api/review
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(RateLimitMiddleware, limit=settings.rate_limit_per_minute)
+app.add_middleware(SecurityHeadersMiddleware)
 
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "llm_provider": settings.llm_provider}
+    return {"status": "ok", "llm_provider": settings.llm_provider, "version": app.version}
 
 
 @app.get("/api/categories")
@@ -29,9 +33,26 @@ def categories():
 @app.post("/api/review")
 def review(req: ReviewRequest):
     try:
-        return run_review(req, settings)
+        rep = run_review(req, settings)
     except PipelineError as e:
         raise HTTPException(status_code=422, detail={"message": str(e), "hint": e.hint})
+    # 统计只记计数，绝不落盘用户内容；统计失败不影响审查结果
+    try:
+        stats.bump_review(blocked=rep.blocked_count, findings=len(rep.findings))
+    except Exception:
+        pass
+    return rep
+
+
+@app.get("/api/stats")
+def get_stats():
+    return stats.snapshot()
+
+
+@app.post("/api/feedback")
+def feedback(req: FeedbackRequest):
+    stats.save_feedback(req.model_dump())
+    return {"ok": True, "note": "感谢反馈。我们只保存这条反馈本身，不收集任何个人数据。"}
 
 
 frontend_dir = Path(__file__).resolve().parents[2] / "frontend"

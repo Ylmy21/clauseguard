@@ -4,63 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ClauseGuard 条款卫士</title>
-<style>
-  :root {
-    --red: #c0392b; --red-bg: #fdecea;
-    --amber: #b26a00; --amber-bg: #fff4e0;
-    --green: #1e7a3c; --green-bg: #e8f5ec;
-    --ink: #24292f; --muted: #6a737d; --line: #e1e4e8; --bg: #f6f8fa;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
-         color: var(--ink); background: var(--bg); line-height: 1.65; }
-  .wrap { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
-  header h1 { font-size: 22px; margin: 8px 0 2px; }
-  header p.sub { color: var(--muted); margin: 0 0 4px; font-size: 14px; }
-  .card { background: #fff; border: 1px solid var(--line); border-radius: 10px;
-          padding: 18px 20px; margin-top: 16px; }
-  label { font-size: 13px; color: var(--muted); display: block; margin: 10px 0 4px; }
-  select, input[type=text], textarea {
-    width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
-    font: inherit; background: #fff; }
-  textarea { min-height: 160px; resize: vertical; }
-  .tabs { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-  .tab { padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px;
-         background: #fff; cursor: pointer; font-size: 14px; }
-  .tab.active { background: var(--ink); color: #fff; border-color: var(--ink); }
-  button.primary { margin-top: 14px; background: #1f6feb; color: #fff; border: 0;
-    border-radius: 8px; padding: 10px 22px; font-size: 15px; cursor: pointer; }
-  button.primary:disabled { background: #9db8e9; cursor: wait; }
-  .status { margin-top: 10px; font-size: 14px; color: var(--muted); min-height: 1.2em; }
-  .status.err { color: var(--red); }
-  .chips { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 2px; }
-  .chip { border-radius: 8px; padding: 4px 12px; font-size: 13px; }
-  .chip.r { background: var(--red-bg); color: var(--red); }
-  .chip.a { background: var(--amber-bg); color: var(--amber); }
-  .chip.g { background: var(--green-bg); color: var(--green); }
-  .chip.n { background: #eef1f4; color: var(--muted); }
-  .finding { border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px;
-             padding: 12px 14px; margin-top: 12px; background: #fff; }
-  .finding.suspected_overreach { border-left-color: var(--red); }
-  .finding.optional { border-left-color: var(--amber); }
-  .finding.necessary { border-left-color: var(--green); }
-  .badge { font-size: 12px; border-radius: 6px; padding: 1px 8px; margin-right: 8px; }
-  .badge.suspected_overreach { background: var(--red-bg); color: var(--red); }
-  .badge.optional { background: var(--amber-bg); color: var(--amber); }
-  .badge.necessary { background: var(--green-bg); color: var(--green); }
-  .perm { font-weight: 600; }
-  blockquote { margin: 8px 0; padding: 8px 12px; background: var(--bg);
-               border-left: 3px solid var(--line); font-size: 14px; }
-  .sid { color: var(--muted); font-size: 12px; }
-  .steps { font-size: 13px; color: var(--muted); margin-top: 6px; }
-  details { margin-top: 16px; }
-  summary { cursor: pointer; font-size: 14px; color: var(--muted); }
-  .slice { font-size: 13px; border-bottom: 1px dashed var(--line); padding: 4px 0; }
-  textarea.draft { min-height: 150px; font-size: 13px; margin-top: 6px; }
-  button.copy { margin-top: 6px; padding: 4px 12px; font-size: 13px; cursor: pointer;
-    border: 1px solid var(--line); border-radius: 6px; background: #fff; }
-  footer { margin-top: 28px; font-size: 12px; color: var(--muted); }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="wrap">
@@ -88,7 +32,7 @@
         <input type="text" id="url" placeholder="https://example.com/privacy">
       </div>
       <div id="box-image" style="display:none">
-        <label>协议截图（本地 OCR 识别，识别后先脱敏再分析）</label>
+        <label>协议截图（本地 OCR 识别，识别后先脱敏再分析；10MB 以内）</label>
         <input type="file" id="file" accept="image/png,image/jpeg">
       </div>
       <button class="primary" id="go">开始审查</button>
@@ -99,152 +43,31 @@
   <div class="card" id="report-card" style="display:none">
     <div class="chips" id="chips"></div>
     <p id="summary" style="font-size:14px"></p>
+
+    <h2>权限条款</h2>
     <div id="findings"></div>
+
+    <h2 id="risk-title" style="display:none">风险条款提示（自动续费 / 第三方共享 / AI 训练等）</h2>
+    <div id="riskfindings"></div>
+
     <details>
-      <summary>查看全部条款切片（含切片编号）</summary>
+      <summary>查看全部条款切片（引文位置已高亮）</summary>
       <div id="slices"></div>
     </details>
     <details id="drafts">
       <summary>申请草稿：撤回同意 / 删除数据（仅起草，请自行核对后发送）</summary>
     </details>
+
+    <div class="feedback">
+      <label>使用反馈 / 误报描述</label>
+      <textarea id="feedback-text" placeholder="哪里判断得不对、哪里看不懂，都欢迎告诉我们（不含个人信息）"></textarea>
+      <button class="copy" id="feedback-send">提交反馈</button>
+      <span id="feedback-status" class="sid"></span>
+    </div>
   </div>
 
   <footer id="privacy"></footer>
 </div>
-
-<script>
-// 安全约定：协议文本是不可信输入，一律用 textContent 渲染，杜绝 XSS。
-const $ = (id) => document.getElementById(id);
-const LABEL = { suspected_overreach: "疑似越权", optional: "可选", necessary: "必要" };
-const ORDER = ["suspected_overreach", "optional", "necessary"];
-let mode = "text";
-
-document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
-  mode = b.dataset.mode;
-  document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === b));
-  ["text", "url", "image"].forEach((m) => $("box-" + m).style.display = m === mode ? "" : "none");
-}));
-
-(async function loadCategories() {
-  try {
-    const cats = await (await fetch("/api/categories")).json();
-    $("category").replaceChildren(...cats.map((c) => new Option(c, c)));
-  } catch (e) {
-    setStatus("类别加载失败：" + e, true);
-  }
-})();
-
-function setStatus(msg, err) {
-  $("status").textContent = msg || "";
-  $("status").className = "status" + (err ? " err" : "");
-}
-
-$("go").addEventListener("click", async () => {
-  const body = { mode, app_category: $("category").value, app_name: $("appname").value.trim() };
-  if (mode === "text") body.text = $("text").value;
-  if (mode === "url") body.url = $("url").value.trim();
-  if (mode === "image") {
-    const f = $("file").files[0];
-    if (!f) return setStatus("请先选择截图文件", true);
-    body.image_base64 = (await fileToBase64(f)).split(",")[1];
-  }
-  $("go").disabled = true;
-  setStatus("审查中……（本地模型首次加载可能较慢）");
-  const t0 = performance.now();
-  try {
-    const resp = await fetch("/api/review", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!resp.ok) {
-      const d = await resp.json().catch(() => ({}));
-      throw (d.detail && (d.detail.hint || d.detail.message)) || ("HTTP " + resp.status);
-    }
-    render(await resp.json(), performance.now() - t0);
-    setStatus("");
-  } catch (e) {
-    setStatus(String(e), true);
-  } finally {
-    $("go").disabled = false;
-  }
-});
-
-function fileToBase64(file) {
-  return new Promise((ok, no) => {
-    const r = new FileReader();
-    r.onload = () => ok(r.result);
-    r.onerror = no;
-    r.readAsDataURL(file);
-  });
-}
-
-function el(tag, cls, text) {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (text !== undefined) n.textContent = text;
-  return n;
-}
-
-function render(rep, clientMs) {
-  const counts = { suspected_overreach: 0, optional: 0, necessary: 0 };
-  rep.findings.forEach((f) => counts[f.classification]++);
-  const chips = $("chips");
-  chips.replaceChildren(
-    el("span", "chip r", `疑似越权 ${counts.suspected_overreach}`),
-    el("span", "chip a", `可选 ${counts.optional}`),
-    el("span", "chip g", `必要 ${counts.necessary}`),
-    el("span", "chip n", rep.blocked_count ? `拦截未展示 ${rep.blocked_count} 条（引文无法核验）` : "引文全部核验通过"),
-    el("span", "chip n", `服务端耗时 ${(rep.elapsed_ms / 1000).toFixed(1)}s`),
-  );
-  $("summary").textContent = rep.summary;
-
-  const fs = $("findings");
-  fs.replaceChildren();
-  const sorted = [...rep.findings].sort((a, b) => ORDER.indexOf(a.classification) - ORDER.indexOf(b.classification));
-  if (!sorted.length) fs.append(el("p", "", "未命中权限相关条款。可尝试换个类别，或确认文本是否完整。"));
-  sorted.forEach((f) => {
-    const card = el("div", "finding " + f.classification);
-    const head = el("div");
-    head.append(el("span", "badge " + f.classification, LABEL[f.classification]));
-    head.append(el("span", "perm", f.permission));
-    card.append(head);
-    card.append(el("blockquote", null, `“${f.quote}”`));
-    const sid = el("div", "sid", `出处：切片 ${f.slice_id}`);
-    card.append(sid);
-    card.append(el("div", "", "解释：" + f.explanation));
-    if (f.consequence) card.append(el("div", "", "可能后果：" + f.consequence));
-    const steps = el("div", "steps");
-    if (f.ios_steps) steps.append(el("div", "", "iOS：" + f.ios_steps));
-    if (f.android_steps) steps.append(el("div", "", "Android：" + f.android_steps));
-    if (steps.childNodes.length) card.append(steps);
-    fs.append(card);
-  });
-
-  const ss = $("slices");
-  ss.replaceChildren();
-  rep.slices.forEach((s) => ss.append(el("div", "slice", `${s.slice_id}　${s.text}`)));
-
-  const dr = $("drafts");
-  dr.querySelectorAll(".draftbox").forEach((n) => n.remove());
-  const titles = { withdraw: "撤回同意申请", delete: "删除个人信息申请" };
-  Object.entries(rep.drafts || {}).forEach(([k, v]) => {
-    const box = el("div", "draftbox");
-    box.append(el("label", "", titles[k] || k));
-    const ta = el("textarea", "draft", v);
-    const btn = el("button", "copy", "复制草稿");
-    btn.addEventListener("click", async () => {
-      await navigator.clipboard.writeText(ta.value);
-      btn.textContent = "已复制";
-      setTimeout(() => (btn.textContent = "复制草稿"), 1500);
-    });
-    box.append(ta, btn);
-    dr.append(box);
-  });
-
-  $("privacy").textContent = rep.privacy_note;
-  $("report-card").style.display = "";
-  $("report-card").scrollIntoView({ behavior: "smooth" });
-}
-</script>
+<script src="app.js"></script>
 </body>
 </html>

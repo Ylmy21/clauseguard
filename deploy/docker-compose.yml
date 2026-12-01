@@ -1,0 +1,32 @@
+# 用法（在 deploy/ 目录）：
+#   LLM_PROVIDER=zhipu ZHIPU_API_KEY=sk-xxx DOMAIN=your-domain.com docker compose up -d
+# 不带 DOMAIN 时 Caddy 只监听 80（先用 IP 试运行）。
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: always
+    environment:
+      - LLM_PROVIDER=${LLM_PROVIDER:-zhipu}
+      - ZHIPU_API_KEY=${ZHIPU_API_KEY}
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+      - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY}
+      - MOONSHOT_API_KEY=${MOONSHOT_API_KEY}
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - app
+
+volumes:
+  caddy_data:

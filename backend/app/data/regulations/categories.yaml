@@ -1,65 +1,221 @@
-# 《常见类型移动互联网应用程序必要个人信息范围规定》（网信办、工信部等四部门，2021，共 39 类）
+# 《常见类型移动互联网应用程序必要个人信息范围规定》（国信办秘字〔2021〕14号，
+# 网信办/工信部/公安部/市场监管总局联合发布，2021-05-01 施行，共 39 类）
+# 原文核验：https://www.cac.gov.cn/2021-03/22/c_1617990997054277.htm （2026-12-01 抓取比对）
 #
-# ⚠️ 法规库负责人注意：
-#   1. 目前只收录部分类别作为示例，需补全其余类别；
-#   2. 所有条目须对照官方发布原文逐条核验后，方可用于正式判定；
-#   3. necessary_personal_info 为规定原文（“无须个人信息”记为 []）；
-#      necessary_permissions 是我们把上述信息映射到 App 权限的自建对照表，同样需人工核验。
-
-拍摄美化:
-  basic_function: 照片的拍摄、编辑与美化
-  necessary_personal_info: []
-  necessary_permissions: []
-
-网络直播:
-  basic_function: 直播的发布与观看
-  necessary_personal_info: [] # 主播和观看用户均无须
-  necessary_permissions: []
-
-短视频:
-  basic_function: 短视频的发布与浏览
-  necessary_personal_info: []
-  necessary_permissions: []
-
-新闻资讯:
-  basic_function: 新闻资讯的浏览
-  necessary_personal_info: []
-  necessary_permissions: []
-
-电子邮件:
-  basic_function: 电子邮件收发
-  necessary_personal_info: [电子邮件地址]
-  necessary_permissions: []
-
-即时通信:
-  basic_function: 消息收发
-  necessary_personal_info: [注册用户移动电话号码, 账号信息]
-  necessary_permissions: [通讯录]
-
-网上购物:
-  basic_function: 购买商品
-  necessary_personal_info: [注册用户移动电话号码, 收货人姓名（名称）, 收货地址, 联系电话]
-  necessary_permissions: [位置]
-
-网络支付:
-  basic_function: 支付款项
-  necessary_personal_info: [注册用户移动电话号码, 收款人姓名（名称）, 账号信息]
-  necessary_permissions: []
+# 字段说明：
+#   basic_function           规定原文的“基本功能服务”
+#   necessary_personal_info  规定原文的必要个人信息（“无须个人信息”记为 []）
+#   necessary_permissions    团队自建映射：实现基本功能所需的系统权限。
+#     ⚠️ 规定的“无须个人信息”不等于“无权限”——如拍摄美化类无须个人信息，
+#        但拍摄功能显然需要调用相机。此映射是我们自己的工程判断，需持续复核。
 
 地图导航:
-  basic_function: 定位与路线导航
+  basic_function: 定位和导航
   necessary_personal_info: [位置信息, 出发地, 到达地]
   necessary_permissions: [位置]
 
 网络约车:
-  basic_function: 网络预约出租汽车服务
+  basic_function: 网络预约出租汽车服务、巡游出租汽车电召服务
   necessary_personal_info:
     [注册用户移动电话号码, 乘车人出发地, 到达地, 位置信息, 行踪轨迹, 支付信息]
   necessary_permissions: [位置]
 
-求职招聘:
-  basic_function: 求职与招聘信息发布
-  necessary_personal_info: [注册用户移动电话号码, 求职者简历信息]
+即时通信:
+  basic_function: 提供文字、图片、语音、视频等网络即时通信服务
+  necessary_personal_info: [注册用户移动电话号码, 账号信息]
+  # 规定的“账号信息”指 App 内的即时通信联系人账号列表（服务侧数据），
+  # 不等于系统通讯录权限——读取手机通讯录找好友不在必要范围内。
+  necessary_permissions: [麦克风, 相机] # 语音/视频消息为基本功能
+
+网络社区:
+  basic_function: 博客、论坛、社区等话题讨论、信息分享和关注互动
+  necessary_personal_info: [注册用户移动电话号码]
   necessary_permissions: []
 
-# TODO: 补全其余类别（规定共 39 类），如 网络约车/网络游戏/问答/女性健康/演出票务 等
+网络支付:
+  basic_function: 网络支付、提现、转账等功能
+  necessary_personal_info:
+    [注册用户移动电话号码, 注册用户姓名, 证件类型和号码, 证件有效期限, 银行卡号码]
+  necessary_permissions: []
+
+网上购物:
+  basic_function: 购买商品
+  necessary_personal_info:
+    [注册用户移动电话号码, 收货人姓名（名称）, 地址, 联系电话, 支付信息]
+  necessary_permissions: [] # 收货地址为用户填写，不含系统定位权限
+
+餐饮外卖:
+  basic_function: 餐饮购买及外送
+  necessary_personal_info:
+    [注册用户移动电话号码, 收货人姓名（名称）, 地址, 联系电话, 支付信息]
+  necessary_permissions: []
+
+邮件快件寄递:
+  basic_function: 信件、包裹、印刷品等物品寄递服务
+  necessary_personal_info:
+    [寄件人姓名和证件信息, 寄件人地址和联系电话, 收件人姓名（名称）/地址/联系电话, 寄递物品名称、性质、数量]
+  necessary_permissions: []
+
+交通票务:
+  basic_function: 交通相关的票务服务及行程管理
+  necessary_personal_info:
+    [注册用户移动电话号码, 旅客姓名和证件信息, 行程信息, 支付信息]
+  necessary_permissions: []
+
+婚恋相亲:
+  basic_function: 婚恋相亲
+  necessary_personal_info: [注册用户移动电话号码, 性别, 年龄, 婚姻状况]
+  necessary_permissions: []
+
+求职招聘:
+  basic_function: 求职招聘信息交换
+  necessary_personal_info: [注册用户移动电话号码, 求职者提供的简历]
+  necessary_permissions: []
+
+网络借贷:
+  basic_function: 通过互联网平台实现的个人申贷服务
+  necessary_personal_info:
+    [注册用户移动电话号码, 借款人姓名, 证件类型和号码, 证件有效期限, 银行卡号码]
+  necessary_permissions: []
+
+房屋租售:
+  basic_function: 个人房源信息发布、房屋出租或买卖
+  necessary_personal_info: [注册用户移动电话号码, 房屋地址, 面积/户型, 期望售价或租金]
+  necessary_permissions: []
+
+二手车交易:
+  basic_function: 二手车买卖信息交换
+  necessary_personal_info:
+    [注册用户移动电话号码, 购买方姓名和证件信息, 出售方姓名/证件/车辆行驶证号/车辆识别号码]
+  necessary_permissions: []
+
+问诊挂号:
+  basic_function: 在线咨询问诊、预约挂号
+  necessary_personal_info:
+    [注册用户移动电话号码, 患者姓名和证件信息, 预约挂号医院和科室, 病情描述]
+  necessary_permissions: []
+
+旅游服务:
+  basic_function: 旅游服务产品信息的发布与订购
+  necessary_personal_info:
+    [注册用户移动电话号码, 旅游目的地, 旅游时间, 出行人姓名/证件/联系方式]
+  necessary_permissions: []
+
+酒店服务:
+  basic_function: 酒店预订
+  necessary_personal_info:
+    [注册用户移动电话号码, 住宿人姓名和联系方式, 入住和退房时间, 入住酒店名称]
+  necessary_permissions: []
+
+网络游戏:
+  basic_function: 提供网络游戏产品和服务
+  necessary_personal_info: [注册用户移动电话号码]
+  necessary_permissions: []
+
+学习教育:
+  basic_function: 在线辅导、网络课堂等
+  necessary_personal_info: [注册用户移动电话号码]
+  necessary_permissions: []
+
+本地生活:
+  basic_function: 家政维修、家居装修、二手闲置物品交易等日常生活服务
+  necessary_personal_info: [注册用户移动电话号码]
+  necessary_permissions: []
+
+女性健康:
+  basic_function: 女性经期管理、备孕育儿、美容美体等健康管理服务
+  necessary_personal_info: [] # 无须个人信息
+  necessary_permissions: []
+
+用车服务:
+  basic_function: 共享单车、共享汽车、租赁汽车等服务
+  necessary_personal_info:
+    [注册用户移动电话号码, 证件类型和号码, 驾驶证件信息, 支付信息, 位置信息]
+  necessary_permissions: [位置] # 共享单车/分时租赁需位置信息
+
+投资理财:
+  basic_function: 股票、期货、基金、债券等相关投资理财服务
+  necessary_personal_info:
+    [注册用户移动电话号码, 姓名和证件信息, 证件影印件, 资金账户/银行卡号码/支付账号]
+  necessary_permissions: []
+
+手机银行:
+  basic_function: 银行账户管理、信息查询、转账汇款等服务
+  necessary_personal_info:
+    [注册用户移动电话号码, 用户姓名和证件信息, 银行卡号码, 银行预留移动电话号码, 收款人信息]
+  necessary_permissions: []
+
+邮箱云盘:
+  basic_function: 邮箱、云盘等
+  necessary_personal_info: [注册用户移动电话号码]
+  necessary_permissions: []
+
+远程会议:
+  basic_function: 通过网络提供音频或视频会议
+  necessary_personal_info: [注册用户移动电话号码]
+  necessary_permissions: [麦克风, 相机] # 音视频会议为基本功能
+
+网络直播:
+  basic_function: 向公众持续提供实时视频、音频、图文等形式信息浏览服务
+  necessary_personal_info: [] # 无须个人信息
+  necessary_permissions: []
+
+在线影音:
+  basic_function: 影视、音乐搜索和播放
+  necessary_personal_info: [] # 无须个人信息
+  necessary_permissions: []
+
+短视频:
+  basic_function: 不超过一定时长的视频搜索、播放
+  necessary_personal_info: [] # 无须个人信息
+  necessary_permissions: []
+
+新闻资讯:
+  basic_function: 新闻资讯的浏览、搜索
+  necessary_personal_info: [] # 无须个人信息
+  necessary_permissions: []
+
+运动健身:
+  basic_function: 运动健身训练
+  necessary_personal_info: [] # 无须个人信息
+  necessary_permissions: [] # 运动数据（步数等）不在必要范围内
+
+浏览器:
+  basic_function: 浏览互联网信息资源
+  necessary_personal_info: [] # 无须个人信息
+  necessary_permissions: []
+
+输入法:
+  basic_function: 文字、符号等输入
+  necessary_personal_info: [] # 无须个人信息
+  necessary_permissions: []
+
+安全管理:
+  basic_function: 查杀病毒、清理恶意插件、修复漏洞等
+  necessary_personal_info: [] # 无须个人信息
+  necessary_permissions: []
+
+电子图书:
+  basic_function: 电子图书搜索、阅读
+  necessary_personal_info: [] # 无须个人信息
+  necessary_permissions: []
+
+拍摄美化:
+  basic_function: 拍摄、美颜、滤镜等
+  necessary_personal_info: [] # 无须个人信息
+  necessary_permissions: [相机, 相册] # 拍摄与图片编辑为基本功能
+
+应用商店:
+  basic_function: App搜索、下载
+  necessary_personal_info: [] # 无须个人信息
+  necessary_permissions: []
+
+实用工具:
+  basic_function: 日历、天气、词典翻译、计算器、遥控器、手电筒、指南针、时钟闹钟、文件传输、文件管理、壁纸铃声、截图录屏、录音、文档处理、智能家居助手、星座性格测试等
+  necessary_personal_info: [] # 无须个人信息
+  necessary_permissions: [] # 录音类工具除外，按具体功能判断
+
+演出票务:
+  basic_function: 演出购票
+  necessary_personal_info: [注册用户移动电话号码, 观演场次, 座位号, 支付信息]
+  necessary_permissions: []

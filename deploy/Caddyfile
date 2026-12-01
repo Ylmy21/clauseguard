@@ -1,0 +1,8 @@
+# {$DOMAIN} 由 docker-compose 环境变量注入；未设置时用 :80 仅 HTTP（试运行）。
+{$DOMAIN::80} {
+	encode gzip
+	reverse_proxy app:8000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+	}
+}

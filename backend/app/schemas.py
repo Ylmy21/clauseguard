@@ -3,6 +3,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field
 
 Classification = Literal["necessary", "optional", "suspected_overreach"]
+FindingKind = Literal["permission", "risk_clause"]
 
 
 class ReviewRequest(BaseModel):
@@ -25,15 +26,27 @@ class Candidate(BaseModel):
 
 
 class Finding(BaseModel):
-    permission: str
-    classification: Classification
+    kind: FindingKind = "permission"
+    permission: str = ""  # kind=permission 时有效
+    clause_type: str = ""  # kind=risk_clause 时有效：自动续费/第三方共享/AI训练…
+    classification: Optional[Classification] = None  # kind=permission 时有效
     slice_id: str
     quote: str  # 必须逐字来自该切片，核验不过不上报
     explanation: str  # 面向非技术用户的通俗解释
     consequence: str = ""  # 后果：SDK 共享 / AI 训练 / 自动续费 / 免责…
     risk: str = ""  # 由权限词表补充
+    advice: str = ""  # 风险条款的应对建议
+    law_refs: list[str] = []  # 法规依据（报告展示，供用户核查）
     ios_steps: str = ""
     android_steps: str = ""
+
+
+class FeedbackRequest(BaseModel):
+    kind: Literal["misreport", "comment"] = "comment"
+    slice_id: str = ""
+    quote: str = Field("", max_length=500)
+    permission: str = ""
+    comment: str = Field("", max_length=2000)
 
 
 class Report(BaseModel):

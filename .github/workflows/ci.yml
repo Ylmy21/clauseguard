@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # 只装测试所需（OCR 为懒加载，CI 不测截图链路，避免拉取 onnxruntime 大依赖）
+      - run: pip install fastapi httpx uvicorn pydantic pydantic-settings PyYAML openai pytest
+      - run: python -m pytest -q

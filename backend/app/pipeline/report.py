@@ -1,4 +1,4 @@
-"""报告组装：三分类汇总、关闭步骤、申请草稿（只起草，不代发）。"""
+"""报告组装：三分类汇总、风险条款、关闭步骤、申请草稿（只起草，不代发）。"""
 
 from collections import Counter
 
@@ -39,18 +39,21 @@ def build(
     blocked: int,
     perms: dict,
 ) -> Report:
-    for f in findings:
+    perm_findings = [f for f in findings if f.kind == "permission"]
+    risk_findings = [f for f in findings if f.kind == "risk_clause"]
+
+    for f in perm_findings:
         meta = (perms or {}).get(f.permission) or {}
         f.risk = meta.get("risk", "")
         f.ios_steps = meta.get("ios_steps", "")
         f.android_steps = meta.get("android_steps", "")
 
-    counts = Counter(f.classification for f in findings)
+    counts = Counter(f.classification for f in perm_findings)
     app = req.app_name or "该 App"
     summary = (
-        f"共切分 {len(slices)} 条条款，命中权限相关条款 {len(findings)} 条："
-        f"疑似越权 {counts['suspected_overreach']} 条、"
-        f"可选 {counts['optional']} 条、必要 {counts['necessary']} 条。"
+        f"共切分 {len(slices)} 条条款：权限相关 {len(perm_findings)} 条"
+        f"（疑似越权 {counts['suspected_overreach']}、可选 {counts['optional']}、"
+        f"必要 {counts['necessary']}），风险条款提示 {len(risk_findings)} 条。"
         + (f"另有 {blocked} 条结论因引文无法与原文逐字核对而被拦截，未予展示。" if blocked else "")
     )
     return Report(

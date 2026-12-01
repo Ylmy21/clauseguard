@@ -17,6 +17,7 @@ from openai import OpenAI
 
 from ..errors import PipelineError
 from ..schemas import Candidate, Finding
+from .textutil import sentence_with
 
 PROVIDERS: dict[str, dict] = {
     "ollama": {
@@ -55,21 +56,19 @@ SYSTEM_PROMPT = (
 )
 
 
-def _sentence_with(slice_text: str, keyword: str) -> str:
-    """取包含关键词的最短子串（保证逐字来自切片，Mock 模式核验必过）。"""
-    m = re.search(r"[^。；;\n]*" + re.escape(keyword) + r"[^。；;\n]*", slice_text)
-    return m.group(0) if m else slice_text
-
-
 class MockLLM:
     def judge(self, candidates: list[Candidate], category_info: dict, perms: dict) -> list[Finding]:
         necessary = set(category_info.get("necessary_permissions") or [])
         label = category_info.get("label", "该类")
+        known = category_info.get("known", True)
         findings: list[Finding] = []
         for c in candidates:
             meta = (perms or {}).get(c.permission) or {}
             kw = next((k for k in meta.get("keywords", []) if k in c.slice.text), c.permission)
-            if c.permission in necessary:
+            if not known:
+                cls = "optional"
+                expl = f"「{label}」类别暂未收录必要信息范围，无法判断必要性，仅提示该条款涉及{c.permission}。"
+            elif c.permission in necessary:
                 cls = "necessary"
                 expl = f"{label}类 App 的基本功能（{category_info.get('basic_function', '未知')}）需要用到{c.permission}。"
             else:
@@ -80,10 +79,11 @@ class MockLLM:
                 )
             findings.append(
                 Finding(
+                    kind="permission",
                     permission=c.permission,
                     classification=cls,
                     slice_id=c.slice.slice_id,
-                    quote=_sentence_with(c.slice.text, kw),
+                    quote=sentence_with(c.slice.text, kw),
                     explanation=expl,
                     consequence=meta.get("risk", ""),
                 )
@@ -130,6 +130,8 @@ def _build_prompt(candidates: list[Candidate], category_info: dict) -> str:
         "判断依据：该权限对应的信息不在类别必要范围内、或与基本功能无关，判 suspected_overreach；"
         "确属基本功能所需判 necessary；拿不准判 optional 并在 explanation 说明。",
     ]
+    if not category_info.get("known", True):
+        lines.append("注意：该类别未收录必要信息范围，只解释条款含义，classification 一律用 optional。")
     return "\n".join(lines)
 
 

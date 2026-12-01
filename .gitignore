@@ -4,3 +4,5 @@ __pycache__/
 .env
 .pytest_cache/
 evaluation/results/
+# 运行时产物（统计与反馈），不进仓库
+backend/data/
