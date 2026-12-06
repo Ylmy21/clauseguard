@@ -1,9 +1,11 @@
 """试用统计与反馈收集（对应开题「统计独立用户数与检测次数、收集误报」）。
 
-只存计数与反馈内容本身，不存 IP、不存用户提交的协议/截图。
+隐私设计：不存 IP、不存用户提交内容。独立用户 = 前端匿名随机 ID 的按日哈希
+去重（只存 SHA256 前 16 位，保留最近 30 天）。
 单进程假设（uvicorn 默认）；将来多 worker 需换 Redis/DB。
 """
 
+import hashlib
 import json
 import threading
 import time
@@ -13,9 +15,26 @@ DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 STATS_PATH = DATA_DIR / "stats.json"
 FEEDBACK_PATH = DATA_DIR / "feedback.jsonl"
 LOCK = threading.Lock()
+KEEP_DAYS = 30
 
 
-def bump_review(blocked: int = 0, findings: int = 0, path: Path | None = None) -> dict:
+def _today() -> str:
+    return time.strftime("%Y-%m-%d")
+
+
+def _prune_daily(daily: dict) -> None:
+    if len(daily) <= KEEP_DAYS:
+        return
+    for day in sorted(daily)[: len(daily) - KEEP_DAYS]:
+        daily.pop(day, None)
+
+
+def bump_review(
+    blocked: int = 0,
+    findings: int = 0,
+    client_id: str | None = None,
+    path: Path | None = None,
+) -> dict:
     p = path or STATS_PATH
     with LOCK:
         cur: dict = {}
@@ -29,6 +48,15 @@ def bump_review(blocked: int = 0, findings: int = 0, path: Path | None = None) -
         cur["total_findings"] = cur.get("total_findings", 0) + findings
         cur.setdefault("first_at", time.time())
         cur["last_at"] = time.time()
+        # 按日去重的独立用户（匿名 ID 哈希）
+        daily = cur.setdefault("daily", {})
+        day = daily.setdefault(_today(), {"reviews": 0, "uv_hashes": []})
+        day["reviews"] += 1
+        if client_id:
+            h = hashlib.sha256(client_id.encode("utf-8")).hexdigest()[:16]
+            if h not in day["uv_hashes"]:
+                day["uv_hashes"].append(h)
+        _prune_daily(daily)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(cur, ensure_ascii=False), encoding="utf-8")
         return dict(cur)
@@ -37,11 +65,11 @@ def bump_review(blocked: int = 0, findings: int = 0, path: Path | None = None) -
 def snapshot(path: Path | None = None) -> dict:
     p = path or STATS_PATH
     if not p.exists():
-        return {"total_reviews": 0, "total_blocked": 0, "total_findings": 0}
+        return {"total_reviews": 0, "total_blocked": 0, "total_findings": 0, "daily": {}}
     try:
         return json.loads(p.read_text(encoding="utf-8"))
     except Exception:
-        return {"total_reviews": 0, "total_blocked": 0, "total_findings": 0}
+        return {"total_reviews": 0, "total_blocked": 0, "total_findings": 0, "daily": {}}
 
 
 def save_feedback(item: dict, path: Path | None = None) -> None:

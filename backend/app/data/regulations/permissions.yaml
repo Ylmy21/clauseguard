@@ -66,3 +66,45 @@
   risk: 设备标识符可用于跨 App 广告追踪
   ios_steps: 设置 → 隐私与安全性 → 跟踪 → 关闭「允许 App 请求跟踪」
   android_steps: 设置 → 隐私 → 广告 → 删除广告 ID（Android 12+）
+
+应用列表:
+  keywords: [应用列表, 已安装应用, 安装列表, 检测应用]
+  risk: 可能读取你手机上装了哪些 App，用于画像或竞品分析
+  ios_steps: iOS 不向普通 App 开放读取应用列表的能力
+  android_steps: 设置 → 应用管理 → 选择该 App → 权限 → 如有「应用列表」则关闭（视系统版本）
+
+传感器:
+  keywords: [传感器, 加速度计, 陀螺仪, 计步传感器]
+  risk: 可推断你的运动状态与设备使用习惯
+  ios_steps: 运动与健身权限：设置 → 隐私与安全性 → 运动与健身 → 关闭对应 App
+  android_steps: 设置 → 应用管理 → 选择该 App → 权限 → 身体传感器（如涉及）
+
+生物识别:
+  keywords: [人脸识别, 面容ID, 指纹, 声纹, 虹膜, 生物识别信息]
+  risk: 生物识别信息属于敏感个人信息，泄露后无法更改
+  ios_steps: 设置 → 面容 ID 与密码 → 关闭对应 App 的使用场景
+  android_steps: 设置 → 生物识别和安全 / 安全 → 关闭对应 App 的指纹/人脸授权
+
+Wi-Fi 与本地网络:
+  keywords: [Wi-Fi, WiFi, WLAN, 无线网络, 本地网络]
+  risk: 可探测你所在的网络环境，甚至识别同网络设备
+  ios_steps: 设置 → 隐私与安全性 → 本地网络 → 关闭对应 App
+  android_steps: 设置 → 应用管理 → 选择该 App → 权限 → 附近的设备（Android 12+）
+
+蓝牙:
+  keywords: [蓝牙, Bluetooth]
+  risk: 可扫描周围蓝牙设备，用于定位或画像
+  ios_steps: 设置 → 隐私与安全性 → 蓝牙 → 关闭对应 App
+  android_steps: 设置 → 应用管理 → 选择该 App → 权限 → 附近的设备 → 蓝牙
+
+通知:
+  keywords: [推送通知, 通知权限, 发送通知]
+  risk: 主要影响是营销骚扰而非数据收集
+  ios_steps: 设置 → 通知 → 选择该 App → 关闭允许通知
+  android_steps: 设置 → 应用管理 → 选择该 App → 通知 → 关闭
+
+健康数据:
+  keywords: [健康数据, 运动数据, 心率, 血氧, 睡眠数据, 经期记录]
+  risk: 健康与生理数据属于敏感个人信息
+  ios_steps: 设置 → 隐私与安全性 → 健康 → 关闭对应 App 的读写权限
+  android_steps: 设置 → 应用管理 → 选择该 App → 权限 → 身体传感器/健康（Health Connect）

@@ -44,7 +44,7 @@ def _check_llm() -> dict:
         return {"reachable": False, "detail": str(e)}
     if endpoint is None:
         return {"reachable": True, "detail": "mock 模式，无需模型"}
-    base_url, _model, api_key = endpoint
+    base_url, _model, api_key, _extra = endpoint
     try:
         resp = httpx.get(
             base_url.rstrip("/") + "/models",
@@ -67,9 +67,9 @@ def review(req: ReviewRequest):
         rep = run_review(req, settings)
     except PipelineError as e:
         raise HTTPException(status_code=422, detail={"message": str(e), "hint": e.hint})
-    # 统计只记计数，绝不落盘用户内容；统计失败不影响审查结果
+    # 统计只记计数（client_id 仅匿名哈希去重），绝不落盘用户内容；失败不影响审查
     try:
-        stats.bump_review(blocked=rep.blocked_count, findings=len(rep.findings))
+        stats.bump_review(blocked=rep.blocked_count, findings=len(rep.findings), client_id=req.client_id)
     except Exception:
         pass
     return rep

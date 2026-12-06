@@ -38,6 +38,7 @@ def build(
     elapsed_ms: int,
     blocked: int,
     perms: dict,
+    failed_batches: int = 0,
 ) -> Report:
     perm_findings = [f for f in findings if f.kind == "permission"]
     risk_findings = [f for f in findings if f.kind == "risk_clause"]
@@ -55,6 +56,7 @@ def build(
         f"（疑似越权 {counts['suspected_overreach']}、可选 {counts['optional']}、"
         f"必要 {counts['necessary']}），风险条款提示 {len(risk_findings)} 条。"
         + (f"另有 {blocked} 条结论因引文无法与原文逐字核对而被拦截，未予展示。" if blocked else "")
+        + (f"{failed_batches} 个批次模型判定失败，对应条款未评估。" if failed_batches else "")
     )
     return Report(
         app_name=req.app_name,

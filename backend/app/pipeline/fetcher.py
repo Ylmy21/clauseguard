@@ -1,14 +1,14 @@
 """网页抓取：只读公开页面、按域名限流、超时降级为提示粘贴（对应开题的伦理承诺）。
 
-SSRF 防护：仅允许 http/https，且解析出的所有地址不得为内网/回环/链路本地。
-已知局限：仅校验初始 URL，重定向目标未逐跳校验（TODO，见伦理清单）。
+SSRF 防护：仅允许 http/https；**重定向逐跳校验**（手动跟随，每一跳都过
+内网/回环检查，防 302 绕过）。最多跟随 5 跳。
 """
 
 import ipaddress
 import re
 import socket
 import time
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
@@ -16,9 +16,16 @@ from ..errors import FetchFailed
 
 _last_fetch: dict[str, float] = {}
 
-_TAG = re.compile(r"<(script|style)[^>]*>.*?</\1>", re.S | re.I)
+# 页面噪声标签：导航/页脚/页头/侧栏/表单按钮等，剥离后再抽正文（P0-4 部分）
+_TAG = re.compile(
+    r"<(script|style|noscript|nav|footer|header|aside|form|button|template)"
+    r"[^>]*>.*?</\1>",
+    re.S | re.I,
+)
 _HTML = re.compile(r"<[^>]+>")
 _BLANK = re.compile(r"\n{3,}")
+_REDIRECT_CODES = (301, 302, 303, 307, 308)
+MAX_HOPS = 5
 
 
 def html_to_text(html: str) -> str:
@@ -51,6 +58,16 @@ def assert_public_url(url: str) -> None:
             )
 
 
+def next_url(resp: "httpx.Response", current: str) -> str | None:
+    """返回重定向目标（相对地址基于 current 解析）；非重定向返回 None。"""
+    if resp.status_code not in _REDIRECT_CODES:
+        return None
+    loc = resp.headers.get("location")
+    if not loc:
+        return None
+    return str(urljoin(current, loc))
+
+
 def fetch(url: str, timeout: int = 10, interval: float = 3.0) -> str:
     """抓取隐私政策页面正文。失败/超时抛 FetchFailed，前端提示改用粘贴文本。"""
     assert_public_url(url)
@@ -62,14 +79,25 @@ def fetch(url: str, timeout: int = 10, interval: float = 3.0) -> str:
     if wait > 0:
         time.sleep(wait)  # 同域名限流
     _last_fetch[domain] = time.monotonic()
-    try:
-        resp = httpx.get(
-            url,
-            timeout=timeout,
-            follow_redirects=True,
-            headers={"User-Agent": "ClauseGuard/0.2 (course-project; read-only)"},
-        )
-        resp.raise_for_status()
-    except Exception as e:  # 网络错误统一降级
-        raise FetchFailed(f"网页抓取失败：{e}", hint="请改用「粘贴文本」方式提交协议内容。")
-    return html_to_text(resp.text)
+
+    current = url
+    for _ in range(MAX_HOPS):
+        try:
+            resp = httpx.get(
+                current,
+                timeout=timeout,
+                follow_redirects=False,  # 手动跟随：每跳都过 SSRF 校验
+                headers={"User-Agent": "ClauseGuard/0.3 (course-project; read-only)"},
+            )
+        except Exception as e:
+            raise FetchFailed(f"网页抓取失败：{e}", hint="请改用「粘贴文本」方式提交协议内容。")
+        nxt = next_url(resp, current)
+        if nxt is None:
+            if resp.status_code >= 400:
+                raise FetchFailed(
+                    f"目标页返回 HTTP {resp.status_code}", hint="链接可能失效，请改用粘贴文本。"
+                )
+            return html_to_text(resp.text)
+        assert_public_url(nxt)  # 逐跳校验
+        current = nxt
+    raise FetchFailed(f"重定向超过 {MAX_HOPS} 跳", hint="请直接提交最终页面链接，或改用粘贴文本。")

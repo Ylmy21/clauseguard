@@ -10,6 +10,7 @@
 """
 
 import json
+import logging
 import os
 import re
 
@@ -19,6 +20,10 @@ from ..errors import PipelineError
 from ..schemas import Candidate, Finding
 from .textutil import sentence_with
 
+log = logging.getLogger("clauseguard.llm")
+
+BATCH_SIZE = 20  # 每批候选数：防止长协议撑爆模型上下文（P0-2）
+
 PROVIDERS: dict[str, dict] = {
     "ollama": {
         "base_url": "http://localhost:11434/v1",
@@ -27,8 +32,11 @@ PROVIDERS: dict[str, dict] = {
     },
     "zhipu": {
         "base_url": "https://open.bigmodel.cn/api/paas/v4",
-        "model": "glm-4-flash",
+        "model": "glm-5.3",
         "key_env": "ZHIPU_API_KEY",
+        # GLM-4.5+/5 系列默认深度思考：逐条判定不需要，不关会慢一个数量级
+        # （实测同一请求 190s → 关闭后秒级）。经 extra_body 透传。
+        "extra_body": {"thinking": {"type": "disabled"}},
     },
     "deepseek": {
         "base_url": "https://api.deepseek.com/v1",
@@ -57,7 +65,8 @@ SYSTEM_PROMPT = (
 
 
 class MockLLM:
-    def judge(self, candidates: list[Candidate], category_info: dict, perms: dict) -> list[Finding]:
+    def judge(self, candidates: list[Candidate], category_info: dict, perms: dict) -> tuple[list[Finding], int]:
+        """返回 (findings, failed_batches)。Mock 永不失败。"""
         necessary = set(category_info.get("necessary_permissions") or [])
         label = category_info.get("label", "该类")
         known = category_info.get("known", True)
@@ -88,35 +97,76 @@ class MockLLM:
                     consequence=meta.get("risk", ""),
                 )
             )
-        return findings
+        return findings, 0
 
 
 class OpenAILLM:
-    def __init__(self, base_url: str, model: str, api_key: str):
+    def __init__(self, base_url: str, model: str, api_key: str, extra_body: dict | None = None):
         self.client = OpenAI(base_url=base_url, api_key=api_key, timeout=120)
         self.model = model
         self.base_url = base_url
+        self.extra_body = extra_body or {}
 
-    def judge(self, candidates: list[Candidate], category_info: dict, perms: dict) -> list[Finding]:
+    def judge(self, candidates: list[Candidate], category_info: dict, perms: dict) -> tuple[list[Finding], int]:
+        """分批判定，返回 (findings, failed_batches)。
+
+        单批解析失败：原样重试一次；再失败则跳过该批并计数（长协议下一半
+        成功一半失败仍应出报告）。全部批失败由调用方判定为错误。
+        """
         if not candidates:  # 无候选不调模型，省 token 也省时间
-            return []
-        content = self.client.chat.completions.create(
-            model=self.model,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": _build_prompt(candidates, category_info)},
-            ],
-            temperature=0,
-        ).choices[0].message.content or ""
-        content = content.strip()
-        items = _extract_json_array(content)
-        if not items and "[" not in content:
-            # 输出里连数组都没有 → 大概率不是「无结论」而是解析失败，显式报错而不是静默空报告
-            raise PipelineError(
-                "模型输出无法解析为 JSON",
-                hint="请重试一次；若反复出现，换 LLM_PROVIDER/更大模型，或查看服务端日志。",
-            )
-        return _parse_findings(items, candidates)
+            return [], 0
+        findings: list[Finding] = []
+        failed = 0
+        for i in range(0, len(candidates), BATCH_SIZE):
+            batch = candidates[i : i + BATCH_SIZE]
+            batch_findings = self._judge_batch_with_retry(batch, category_info)
+            if batch_findings is None:
+                failed += 1
+                log.warning(
+                    "批次 %d/%d 判定失败已跳过（%d 条候选）",
+                    i // BATCH_SIZE + 1,
+                    (len(candidates) + BATCH_SIZE - 1) // BATCH_SIZE,
+                    len(batch),
+                )
+            else:
+                findings += batch_findings
+        return findings, failed
+
+    def _call_raw(self, batch: list[Candidate], category_info: dict) -> str:
+        """单次模型调用（测试子类覆写此方法注入脚本化输出）。"""
+        return (
+            self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": _build_prompt(batch, category_info)},
+                ],
+                temperature=0,
+                extra_body=self.extra_body or None,  # 按供应商透传（如关闭思考模式）
+            ).choices[0].message.content
+            or ""
+        )
+
+    def _judge_batch_with_retry(self, batch: list[Candidate], category_info: dict) -> list[Finding] | None:
+        for attempt in range(2):
+            try:
+                content = self._call_raw(batch, category_info).strip()
+            except PipelineError:
+                raise
+            except Exception as e:  # openai.OpenAIError 等 SDK 异常
+                # 与「输出解析失败」不同：限流/鉴权/网络问题立刻转译成可读错误，
+                # 不进入批级重试与跳过（否则服务不可用会被当成「无结论」静默跳过）
+                raise PipelineError(
+                    f"模型服务调用失败：{type(e).__name__}: {e}",
+                    hint="常见原因：限流（稍后重试）、API key/套餐不可用、模型服务不通。"
+                    "可访问 /api/health?deep=1 检查端点，或切换 LLM_PROVIDER。",
+                ) from e
+            items = _extract_json_array(content)
+            if items or "[" in content:  # '[]' 是合法的「无结论」
+                return _parse_findings(items, batch)
+            log.warning("模型输出无法解析为 JSON（第 %d 次），%s", attempt + 1,
+                        "重试" if attempt == 0 else "放弃该批")
+        return None
 
 
 def _build_prompt(candidates: list[Candidate], category_info: dict) -> str:
@@ -192,8 +242,8 @@ def _parse_findings(items: list, candidates: list[Candidate]) -> list[Finding]:
     return findings
 
 
-def resolve_endpoint(settings) -> tuple[str, str, str] | None:
-    """返回 (base_url, model, api_key)；mock 返回 None；配置错误抛 PipelineError。"""
+def resolve_endpoint(settings) -> tuple[str, str, str, dict] | None:
+    """返回 (base_url, model, api_key, extra_body)；mock 返回 None；配置错误抛 PipelineError。"""
     provider = (settings.llm_provider or "mock").lower()
     if provider == "mock":
         return None
@@ -206,6 +256,7 @@ def resolve_endpoint(settings) -> tuple[str, str, str] | None:
                 "openai_compatible 需要 LLM_BASE_URL / LLM_MODEL / LLM_API_KEY",
                 hint="检查 .env 配置，或改用 LLM_PROVIDER=ollama / mock",
             )
+        extra_body = {}
     elif provider in PROVIDERS:
         preset = PROVIDERS[provider]
         base_url = settings.llm_base_url or preset["base_url"]
@@ -217,12 +268,13 @@ def resolve_endpoint(settings) -> tuple[str, str, str] | None:
                 f"缺少 {key_env} 环境变量",
                 hint=f"export {key_env}=你的key 后重试；或改用 LLM_PROVIDER=ollama（本地）/ mock（无需模型）",
             )
+        extra_body = preset.get("extra_body") or {}
     else:
         raise PipelineError(
             f"未知 LLM_PROVIDER: {provider}",
             hint="可选：mock / ollama / zhipu / deepseek / dashscope / moonshot / openai_compatible",
         )
-    return base_url, model, api_key
+    return base_url, model, api_key, extra_body
 
 
 def get_llm(settings):

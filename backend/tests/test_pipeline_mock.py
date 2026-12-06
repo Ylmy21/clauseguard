@@ -14,7 +14,7 @@ from app.schemas import ReviewRequest
 TEXT = (
     "启用滤镜前，须允许读取通讯录。为改善服务，我们可能与第三方 SDK 共享你的设备信息用于广告推荐。"
     "你上传的照片可能用于模型训练。会员到期后将自动续费。"
-    "如需联系客服，可拨打 13812345678。我们不会将上述信息用于其他用途。"
+    "如需联系客服，可拨打 13812345678，或联系联系人：张伟。我们不会将上述信息用于其他用途。"
 )
 
 
@@ -56,9 +56,67 @@ def test_unknown_category_defaults_optional():
 def test_phone_desensitized_before_anything():
     req = ReviewRequest(mode="text", text=TEXT, app_category="拍摄美化", app_name="示例美颜")
     rep = run_review(req, _settings())
-    # 手机号不得出现在报告任何位置（外发残留门禁之下再断言一次）
+    # 手机号和标签后的姓名不得出现在报告任何位置（外发残留门禁之下再断言一次）
     assert "13812345678" not in rep.model_dump_json()
+    assert "张伟" not in rep.model_dump_json()
     assert "【已脱敏:手机号】" in "".join(s.text for s in rep.slices)
+    assert "【已脱敏:姓名】" in "".join(s.text for s in rep.slices)
+
+
+def _patch_llm(monkeypatch, fake):
+    import app.pipeline as pipeline_mod
+
+    monkeypatch.setattr(pipeline_mod.llm, "get_llm", lambda s: fake)
+    return fake
+
+
+class _FakeFinding:
+    """第一次给出坏引文，重检后给出好引文。"""
+
+    def __init__(self):
+        self.calls = 0
+
+    def judge(self, candidates, category_info, perms):
+        from app.pipeline.textutil import sentence_with
+        from app.schemas import Finding
+
+        self.calls += 1
+        c = candidates[0]
+        quote = "这句引文原文里根本没有" if self.calls == 1 else sentence_with(c.slice.text, "通讯录")
+        return (
+            [
+                Finding(
+                    kind="permission",
+                    permission=c.permission,
+                    classification="suspected_overreach",
+                    slice_id=c.slice.slice_id,
+                    quote=quote,
+                    explanation="x",
+                )
+            ],
+            0,
+        )
+
+
+def test_verify_retry_recovers(monkeypatch):
+    fake = _FakeFinding()
+    _patch_llm(monkeypatch, fake)
+    req = ReviewRequest(mode="text", text="启用滤镜前，须允许读取通讯录。", app_category="拍摄美化")
+    rep = run_review(req, _settings())
+    assert fake.calls == 2  # 初判 + 重检
+    assert rep.blocked_count == 0  # 重检救回来了
+
+
+class _AlwaysBroken:
+    def judge(self, candidates, category_info, perms):
+        return [], 1  # 全部批次失败
+
+
+def test_all_batches_failed_raises(monkeypatch):
+    _patch_llm(monkeypatch, _AlwaysBroken())
+    req = ReviewRequest(mode="text", text="启用滤镜前，须允许读取通讯录。", app_category="拍摄美化")
+    with pytest.raises(PipelineError):
+        run_review(req, _settings())
 
 
 def test_input_too_long_rejected():

@@ -48,10 +48,12 @@ def test_security_headers():
     assert resp.headers["X-Frame-Options"] == "DENY"
 
 
-def test_health_deep_mock():
-    """mock 模式下 deep 检查应可达（无需模型）。"""
+def test_health_deep_mock(monkeypatch):
+    """mock 模式下 deep 检查应可达（不依赖网络）。"""
+    from app.core.config import settings
     from app.main import app
 
+    monkeypatch.setattr(settings, "llm_provider", "mock")
     resp = TestClient(app).get("/api/health", params={"deep": 1})
     assert resp.status_code == 200
     body = resp.json()

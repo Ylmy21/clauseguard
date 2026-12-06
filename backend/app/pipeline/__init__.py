@@ -1,9 +1,9 @@
 """审查流水线总装：输入 → 抓取/OCR → 脱敏 → 切片 → 规则命中 → LLM 判定
-→ 引文核验 → 报告 → 外发残留门禁。
+→ 引文核验（失败重检）→ 报告 → 外发残留门禁。
 
 顺序约束：脱敏在任何内容进入切片/LLM/报告之前；残留门禁在报告离开服务端之前。
 两类结论：
-  - permission（权限必要性）：规则命中候选 → LLM 判定 → 引文核验
+  - permission（权限必要性）：规则命中候选 → LLM 分批判定 → 引文核验
   - risk_clause（风险条款：自动续费/第三方共享/AI 训练/免责/未成年人）：确定性规则，不经 LLM
 """
 
@@ -70,30 +70,53 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
         req.app_category, category_info["known"],
     )
 
-    # 4) 判定：LLM（权限必要性）+ 确定性规则（风险条款）
+    # 4) 判定：LLM 分批（权限必要性）+ 确定性规则（风险条款）
     t_llm = time.perf_counter()
-    findings = llm.get_llm(settings).judge(candidates, category_info, perms)
+    model = llm.get_llm(settings)
+    perm_findings, failed_batches = model.judge(candidates, category_info, perms)
     llm_ms = int((time.perf_counter() - t_llm) * 1000)
-    findings += risk_clauses.find(slices)
+    if failed_batches and not perm_findings and candidates:
+        raise PipelineError(
+            "模型输出无法解析为 JSON（全部批次失败）",
+            hint="请重试；若反复出现，换 LLM_PROVIDER/更大模型，或查看服务端日志。",
+        )
+    findings = perm_findings + risk_clauses.find(slices)
 
-    # 5) 引文核验：逐字匹配，不匹配 → 拦截
+    # 5) 引文核验：逐字匹配；失败的重检一次（对应开题「不匹配就重检」），仍失败才拦截
     slice_map = {s.slice_id: s for s in slices}
-    verified, blocked = [], 0
+    cand_map = {(c.slice.slice_id, c.permission): c for c in candidates}
+    verified, blocked, recovered = [], 0, 0
     for f in findings:
         st = slice_map.get(f.slice_id)
         if st and verify.verify_finding(f.quote, st.text):
             verified.append(f)
+            continue
+        log.warning("引文核验未通过 kind=%s slice=%s quote=%.60s", f.kind, f.slice_id, f.quote)
+        fixed = None
+        if f.kind == "permission":
+            c = cand_map.get((f.slice_id, f.permission))
+            if c:
+                retry_findings, _ = model.judge([c], category_info, perms)
+                for nf in retry_findings:
+                    nst = slice_map.get(nf.slice_id)
+                    if nst and verify.verify_finding(nf.quote, nst.text):
+                        fixed = nf
+                        break
+        if fixed:
+            recovered += 1
+            log.info("重检成功 slice=%s permission=%s", f.slice_id, f.permission)
+            verified.append(fixed)
         else:
             blocked += 1
-            log.warning("引文核验未通过，已拦截 kind=%s slice=%s quote=%.60s", f.kind, f.slice_id, f.quote)
     log.info(
-        "stage=judge provider=%s llm_ms=%d findings=%d verified=%d blocked=%d",
-        settings.llm_provider, llm_ms, len(findings), len(verified), blocked,
+        "stage=judge provider=%s llm_ms=%d findings=%d verified=%d blocked=%d recovered=%d failed_batches=%d",
+        settings.llm_provider, llm_ms, len(findings), len(verified), blocked, recovered, failed_batches,
     )
 
     # 6) 组装报告（含关闭步骤与申请草稿）
     rep = report.build(
-        verified, slices, req, int((time.perf_counter() - t0) * 1000), blocked, perms
+        verified, slices, req, int((time.perf_counter() - t0) * 1000), blocked, perms,
+        failed_batches=failed_batches,
     )
 
     # 7) 外发残留门禁：报告全文不得含被脱敏的原始值

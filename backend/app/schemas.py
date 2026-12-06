@@ -13,6 +13,10 @@ class ReviewRequest(BaseModel):
     image_base64: Optional[str] = None  # 截图（PNG/JPG）的 base64
     app_category: str = Field(..., description="App 类别，如 拍摄美化")
     app_name: str = ""
+    client_id: Optional[str] = Field(
+        None, max_length=64,
+        description="前端生成的匿名随机 ID（localStorage），仅用于按日去重统计，不含任何个人数据",
+    )
 
 
 class Slice(BaseModel):

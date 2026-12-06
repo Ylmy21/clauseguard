@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import time
+
 from app import stats
 
 
@@ -14,6 +16,18 @@ def test_bump_and_snapshot(tmp_path: Path):
     assert s["total_blocked"] == 3
     assert s["total_findings"] == 8
     assert "first_at" in s and "last_at" in s
+
+
+def test_daily_uv_dedup(tmp_path: Path):
+    p = tmp_path / "stats.json"
+    stats.bump_review(client_id="abc", path=p)
+    stats.bump_review(client_id="abc", path=p)  # 同一匿名 ID 只计一次
+    stats.bump_review(client_id="xyz", path=p)
+    today = time.strftime("%Y-%m-%d")
+    day = stats.snapshot(path=p)["daily"][today]
+    assert day["reviews"] == 3
+    assert len(day["uv_hashes"]) == 2  # 只存哈希，不存原始 ID
+    assert all(len(h) == 16 for h in day["uv_hashes"])
 
 
 def test_snapshot_missing_file(tmp_path: Path):

@@ -1,8 +1,13 @@
 from pathlib import Path
 
+from dotenv import load_dotenv
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+# 把 .env 里的所有键（含 ZHIPU_API_KEY 等厂商 key）注入环境变量，
+# 否则 pydantic-settings 只读已声明字段，llm.resolve_endpoint 读不到厂商 key。
+load_dotenv(BACKEND_DIR / ".env")
 
 
 class Settings(BaseSettings):

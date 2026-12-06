@@ -24,8 +24,18 @@ function setStatus(msg, err) {
   $("status").className = "status" + (err ? " err" : "");
 }
 
+// 匿名统计 ID：随机生成存 localStorage，不含任何个人数据（服务端只存当日哈希）
+function ensureCid() {
+  let cid = localStorage.getItem("clauseguard_cid");
+  if (!cid) {
+    cid = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)) + "-" + Date.now();
+    localStorage.setItem("clauseguard_cid", cid);
+  }
+  return cid;
+}
+
 $("go").addEventListener("click", async () => {
-  const body = { mode, app_category: $("category").value, app_name: $("appname").value.trim() };
+  const body = { mode, app_category: $("category").value, app_name: $("appname").value.trim(), client_id: ensureCid() };
   if (mode === "text") body.text = $("text").value;
   if (mode === "url") body.url = $("url").value.trim();
   if (mode === "image") {
