@@ -25,6 +25,19 @@ def load_permissions() -> dict:
     return _load("permissions.yaml")
 
 
+def detect_category(text: str) -> tuple[str | None, int]:
+    """从协议文本特征词推断最像的类别。返回 (类别名, 命中数)；命中 <2 返回 (None, 0)。"""
+    table = _load("category_detect.yaml")
+    best, best_score = None, 0
+    for name, kws in table.items():
+        score = sum(1 for k in (kws or []) if k in text)
+        if score > best_score:
+            best, best_score = name, score
+    if best_score < 2:
+        return None, 0
+    return best, best_score
+
+
 def find_candidates(slices: list[Slice], permissions: dict) -> list[Candidate]:
     """命中权限关键词的切片 → 候选。只做命中，不做必要性判断（那是 LLM 的事）。"""
     cands: list[Candidate] = []

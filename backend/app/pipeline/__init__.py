@@ -20,6 +20,7 @@ log = logging.getLogger("clauseguard.pipeline")
 
 MAX_TEXT_CHARS = 200_000  # 约 20 万字，超出建议分段
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+CHAT_FEATURE_LIMIT = 2  # 聊天时间戳 ≥2 判定混入聊天窗口，整体拒绝
 
 
 def run_review(req: ReviewRequest, settings: Settings) -> Report:
@@ -47,6 +48,16 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
     if len(text) > MAX_TEXT_CHARS:
         raise PipelineError(
             f"文本过长（{len(text)} 字符）", hint=f"单次最多 {MAX_TEXT_CHARS} 字符，请分段提交。"
+        )
+
+    # 聊天界面检测：截图误含微信/聊天窗口时整体拒绝——句中散落人名无法靠规则
+    # 全部脱净，宁可拒绝也不让他人姓名随请求外发（伦理承诺优先于可用性）
+    chat_score = desensitize.count_chat_features(text)
+    if chat_score >= CHAT_FEATURE_LIMIT:
+        raise PipelineError(
+            "提交内容疑似包含聊天窗口（检测到群名/联系人/消息时间等特征）",
+            hint="截图可能截到了微信等聊天界面。请只截取协议文本区域后重新上传，"
+            "或改用粘贴文本。你的截图不会被保存。",
         )
 
     # 2) 脱敏（仅内存）
@@ -118,11 +129,17 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
         engine = "Mock 规则模板（未接入大模型）"
     else:
         engine = f"{settings.llm_provider}/{getattr(model, 'model', '')}"
+    # 类别不符提示：所选类别与文本特征差异大时提醒（防用户选错类别导致基准错误）
+    hint = ""
+    best, score = rules.detect_category(text)
+    if best and best != req.app_category:
+        hint = f"文本特征更像「{best}」类（命中 {score} 个特征词）。当前按「{req.app_category}」的必要信息范围审查，若类别有误请重新选择。"
     rep = report.build(
         verified, slices, req, int((time.perf_counter() - t0) * 1000), blocked, perms,
         failed_batches=failed_batches,
         engine=engine,
         masked_count=len(masked_entities),
+        category_hint=hint,
     )
 
     # 7) 外发残留门禁：报告全文不得含被脱敏的原始值

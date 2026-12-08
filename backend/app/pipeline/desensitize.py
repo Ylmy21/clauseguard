@@ -28,21 +28,40 @@ _NAME_LABEL = re.compile(
     r"(?:姓名|名字|联系人|签署人|申请人|收款人|收货人|患者|监护人|经办人)"
     r"[:：\s]+([一-龥]{2,4})(?=[，。；、！？\s]|$)"
 )
+# 聊天时间戳（「昨天 22:34」「今天17:36」「星期三 09:05」）——聊天界面最强特征，
+# 协议正文中几乎不存在该格式（经验证 game.qq.com / 微信指引 / demo 协议均 0 命中）
+_CHAT_TIME = re.compile(
+    r"(?:昨天|今天|前天|星期[一二三四五六日天]|周[一二三四五六日天])\s*\d{1,2}[:：]\d{2}"
+)
 # 首字为常见虚词的大概率不是人名（如「姓名：将用于订单」），不脱
-_NAME_STOP_FIRST = set("的将应需请您本该为与和或及以是不在有对从被把这那其如若即可亦且并更还能")
+_NAME_STOP_FIRST = set("的将应需请您本该为与和或及以是不在有对从被把这那其如若即可亦且并更还能注提示下说另")
+
+# 注：冒号前人名（「宋：欢迎报名」）无法与正文引导语（「取消方式：在应用商店」）
+# 用规则区分，实测误杀严重，已撤下。聊天混入的正确防线是：前端裁剪（只提交
+# 协议区域）+ 时间戳检测拒绝。句中人名待接 NER（见伦理清单）。
 
 
 def _mask_names(text: str) -> tuple[str, list[dict]]:
     entities: list[dict] = []
 
-    def repl(m: re.Match) -> str:
+    def repl_label(m: re.Match) -> str:
         name = m.group(1)
         if name[0] in _NAME_STOP_FIRST:
             return m.group(0)
         entities.append({"type": "姓名", "value": name})
         return m.group(0).replace(name, "【已脱敏:姓名】")
 
-    return _NAME_LABEL.sub(repl, text), entities
+    def repl_time(m: re.Match) -> str:
+        entities.append({"type": "时间", "value": m.group(0)})
+        return "【已脱敏:时间】"
+
+    text = _CHAT_TIME.sub(repl_time, text)
+    return _NAME_LABEL.sub(repl_label, text), entities
+
+
+def count_chat_features(text: str) -> int:
+    """聊天时间戳计数（高置信特征，协议正文不出现；阈值见 pipeline）。"""
+    return len(_CHAT_TIME.findall(text))
 
 
 def desensitize(text: str) -> tuple[str, list[dict]]:

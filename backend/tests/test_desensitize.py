@@ -63,3 +63,50 @@ def test_plain_prose_name_not_touched():
     masked, entities = desensitize(text)
     assert masked == text
     assert entities == []
+
+
+# ---- 聊天界面混入防护（真实事故案例：截图含微信聊天窗口）----
+
+
+CHAT_LEAK = (
+    "请您务必审慎阅读、充分理解各条款内容。著作选读2026秋-2班(205)。\n"
+    "宋：欢迎同学们踊跃报名。\n"
+    "幸福一家人。昨天17:36。\n"
+    "2026级计算机系..昨天15:51。\n"
+    "洪琳希：[链接】社稷担当·学期报告。\n"
+    "昨天22:34。\n"
+    "电话客服（4006 700 700）、腾讯客服公众号等方式联系我们。"
+)
+
+
+def test_chat_timestamp_masked():
+    masked, entities = desensitize(CHAT_LEAK)
+    assert "昨天17:36" not in masked
+    assert "昨天22:34" not in masked
+    assert any(e["type"] == "时间" for e in entities)
+
+
+def test_chat_ui_detected_and_scored():
+    # 聊天混入文本得分高；真实协议文本不得误判
+    from app.pipeline.desensitize import count_chat_features
+
+    assert count_chat_features(CHAT_LEAK) >= 2
+    policy = "如需联系客服：电话 13812345678。联系人：张伟。取消方式：在应用商店的订阅管理中关闭。"
+    assert count_chat_features(policy) == 0
+
+
+def test_pipeline_rejects_chat_screenshot(monkeypatch=None):
+    # 混入聊天窗口的提交整体拒绝（pipeline 层）
+    import pytest
+
+    from app.core.config import Settings
+    from app.errors import PipelineError
+    from app.pipeline import run_review
+    from app.schemas import ReviewRequest
+
+    with pytest.raises(PipelineError) as ei:
+        run_review(
+            ReviewRequest(mode="text", text=CHAT_LEAK, app_category="网络游戏"),
+            Settings(llm_provider="mock"),
+        )
+    assert "聊天窗口" in str(ei.value)

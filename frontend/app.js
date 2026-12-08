@@ -49,7 +49,7 @@ $("go").addEventListener("click", async () => {
     const f = $("file").files[0];
     if (!f) return setStatus("请先选择截图文件", true);
     if (f.size > 10 * 1024 * 1024) return setStatus("截图超过 10MB，请压缩后重试", true);
-    body.image_base64 = (await fileToBase64(f)).split(",")[1];
+    body.image_base64 = await croppedBase64(f);
   }
   $("go").disabled = true;
   setStatus("审查中……", false, true);
@@ -79,6 +79,99 @@ function fileToBase64(file) {
     r.readAsDataURL(file);
   });
 }
+
+// ---------- 截图裁剪（只提交协议区域，其他窗口不进管线） ----------
+let cropRect = null; // {x,y,w,h} 相对图片的百分比
+
+function loadImage(src) {
+  return new Promise((ok, no) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = no;
+    img.src = src;
+  });
+}
+
+async function croppedBase64(file) {
+  const img = await loadImage(URL.createObjectURL(file));
+  if (!cropRect || cropRect.w < 0.02 || cropRect.h < 0.02) {
+    return (await fileToBase64(file)).split(",")[1]; // 未框选：整图
+  }
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(img.naturalWidth * cropRect.w));
+  c.height = Math.max(1, Math.round(img.naturalHeight * cropRect.h));
+  c.getContext("2d").drawImage(
+    img,
+    Math.round(img.naturalWidth * cropRect.x), Math.round(img.naturalHeight * cropRect.y),
+    c.width, c.height,
+    0, 0, c.width, c.height,
+  );
+  return c.toDataURL("image/png").split(",")[1];
+}
+
+(function initCropper() {
+  const file = $("file"), stage = $("crop-stage"), img = $("crop-img"), cv = $("crop-canvas");
+  if (!file || !stage) return;
+  file.addEventListener("change", async () => {
+    const f = file.files[0];
+    if (!f) { $("crop-wrap").style.display = "none"; cropRect = null; return; }
+    const loaded = await loadImage(URL.createObjectURL(f));
+    img.src = loaded.src;
+    img.onload = () => {
+      $("crop-wrap").style.display = "";
+      cv.width = img.clientWidth || stage.clientWidth;
+      cv.height = img.clientHeight;
+      cropRect = null;
+      drawCrop();
+    };
+  });
+  let drag = null;
+  function drawCrop() {
+    const ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    if (!cropRect) return;
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    const x = cropRect.x * cv.width, y = cropRect.y * cv.height;
+    const w = cropRect.w * cv.width, h = cropRect.h * cv.height;
+    ctx.clearRect(x, y, w, h);
+    ctx.strokeStyle = "#1f6feb";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(x, y, w, h);
+  }
+  function pct(e) {
+    const r = cv.getBoundingClientRect();
+    return {
+      x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
+      y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
+    };
+  }
+  cv.addEventListener("pointerdown", (e) => {
+    cv.setPointerCapture(e.pointerId);
+    drag = pct(e);
+    cropRect = { x: drag.x, y: drag.y, w: 0, h: 0 };
+    e.preventDefault();
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const p = pct(e);
+    cropRect = {
+      x: Math.min(drag.x, p.x), y: Math.min(drag.y, p.y),
+      w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y),
+    };
+    drawCrop();
+  });
+  cv.addEventListener("pointerup", () => { drag = null; });
+  cv.addEventListener("dblclick", () => { cropRect = null; drawCrop(); });
+  window.addEventListener("resize", () => {
+    if ($("crop-wrap").style.display !== "none") {
+      cv.width = img.clientWidth || stage.clientWidth;
+      cv.height = img.clientHeight;
+      drawCrop();
+    }
+  });
+})();
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -213,6 +306,12 @@ function renderMarked(container, text, quotes) {
 }
 
 function render(rep) {
+  if (rep.category_hint) {
+    $("category-hint").textContent = "⚠ " + rep.category_hint;
+    $("category-hint").style.display = "";
+  } else {
+    $("category-hint").style.display = "none";
+  }
   const perms = rep.findings.filter((f) => f.kind === "permission");
   const risks = rep.findings.filter((f) => f.kind === "risk_clause");
   const counts = { suspected_overreach: 0, optional: 0, necessary: 0 };
