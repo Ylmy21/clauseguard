@@ -32,6 +32,14 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
         if not req.url:
             raise PipelineError("缺少 URL", hint="请填写协议链接，或改用粘贴文本。")
         text = fetcher.fetch(req.url, settings.fetch_timeout, settings.fetch_interval)
+        # 展开式/交互式页面（JS 动态加载，如按游戏名选择的 SDK 清单页）：
+        # 静态抓取只有壳，明确引导粘贴而不是给出空报告
+        if len(text) < 500:
+            raise PipelineError(
+                f"该链接只能抓到 {len(text)} 字（疑似需要点击展开/选择后动态加载的页面）",
+                hint="请在浏览器打开该页面，展开或选择对应内容后，全选复制正文粘贴提交。"
+                "（渲染抓取支持已在开发计划中）",
+            )
     elif req.mode == "image":
         if not req.image_base64:
             raise PipelineError("缺少截图", hint="请上传协议截图（PNG/JPG）。")

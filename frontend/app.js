@@ -112,18 +112,36 @@ async function croppedBase64(file) {
 (function initCropper() {
   const file = $("file"), stage = $("crop-stage"), img = $("crop-img"), cv = $("crop-canvas");
   if (!file || !stage) return;
+  let previewUrl = null;
+
+  function fitCanvas() {
+    const r = img.getBoundingClientRect(); // 布局稳定后量尺寸，canvas 与图严格对齐
+    if (r.width > 0 && r.height > 0) {
+      cv.width = Math.round(r.width);
+      cv.height = Math.round(r.height);
+    }
+  }
+
   file.addEventListener("change", async () => {
     const f = file.files[0];
     if (!f) { $("crop-wrap").style.display = "none"; cropRect = null; return; }
-    const loaded = await loadImage(URL.createObjectURL(f));
-    img.src = loaded.src;
-    img.onload = () => {
-      $("crop-wrap").style.display = "";
-      cv.width = img.clientWidth || stage.clientWidth;
-      cv.height = img.clientHeight;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(f);
+    img.onload = null;
+    img.src = previewUrl;
+    try {
+      await img.decode(); // 等图片真正解码完成，再谈布局
+    } catch (e) {
+      setStatus("该图片格式无法预览（请另存为 PNG/JPG 后重试）", true);
+      $("crop-wrap").style.display = "none";
       cropRect = null;
-      drawCrop();
-    };
+      return;
+    }
+    $("crop-wrap").style.display = "";
+    await new Promise((r) => requestAnimationFrame(r)); // 等容器显示后的布局
+    fitCanvas();
+    cropRect = null;
+    drawCrop();
   });
   let drag = null;
   function drawCrop() {
@@ -166,8 +184,7 @@ async function croppedBase64(file) {
   cv.addEventListener("dblclick", () => { cropRect = null; drawCrop(); });
   window.addEventListener("resize", () => {
     if ($("crop-wrap").style.display !== "none") {
-      cv.width = img.clientWidth || stage.clientWidth;
-      cv.height = img.clientHeight;
+      fitCanvas();
       drawCrop();
     }
   });
