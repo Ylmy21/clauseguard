@@ -155,12 +155,18 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
     best, score = rules.detect_category(text)
     if best and best != req.app_category:
         hint = f"文本特征更像「{best}」类（命中 {score} 个特征词）。当前按「{req.app_category}」的必要信息范围审查，若类别有误请重新选择。"
-    # 命中权限的关键词平铺（切片展示加粗用）
+    # 命中权限与风险条款的关键词平铺（切片展示加粗用）
     hit_perms = {f.permission for f in verified if f.kind == "permission"}
+    hit_risks = {f.clause_type for f in verified if f.kind == "risk_clause"}
     keywords = sorted({
         kw
         for perm, meta in (perms or {}).items()
         if perm in hit_perms
+        for kw in (meta or {}).get("keywords", [])
+    } | {
+        kw
+        for ctype, meta in (risk_clauses.load() or {}).items()
+        if ctype in hit_risks
         for kw in (meta or {}).get("keywords", [])
     })
     rep = report.build(
