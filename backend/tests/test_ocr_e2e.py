@@ -64,3 +64,45 @@ def test_screenshot_end_to_end():
     assert "通讯录" in perms, f"OCR 结果应命中通讯录：slices={rep.slices}"
     assert "自动续费" in risks
     assert "13812345678" not in rep.model_dump_json()  # 截图里的手机号已脱敏
+
+
+def test_auto_crop_drops_side_window_text():
+    """用户未手动裁剪时：右侧混入的聊天窗口文本被自动聚焦丢弃，不进管线。"""
+    from PIL import Image, ImageDraw, ImageFont
+
+    font_path = next((p for p in FONT_CANDIDATES if os.path.exists(p) and "dejavu" not in p), None)
+    if not font_path:
+        pytest.skip("无中文字体环境")
+    font = ImageFont.truetype(font_path, 28)
+    img = Image.new("RGB", (1600, 640), "white")
+    d = ImageDraw.Draw(img)
+    policy_lines = [
+        "启用滤镜前，须允许读取通讯录。",
+        "我们可能将设备信息与第三方共享。",
+        "你上传的照片可能用于模型训练。",
+        "会员到期后将自动续费按月扣款。",
+        "为提供拍摄功能需要调用相机权限。",
+        "我们会收集设备型号用于服务保障。",
+        "你可以随时关闭相应的授权权限。",
+        "本政策适用于客户端与小程序。",
+    ]
+    y = 20
+    for ln in policy_lines:
+        d.text((30, y), ln, fill="black", font=font)
+        y += 70
+    chat_lines = ["幸福一家人", "昨天17:36", "宋：欢迎踊跃报名", "王老师准备材料"]
+    y = 60
+    for ln in chat_lines:
+        d.text((950, y), ln, fill="black", font=font)
+        y += 90
+
+    from app.pipeline.ocr import extract_text
+
+    import io as _io
+
+    buf = _io.BytesIO()
+    img.save(buf, format="PNG")
+    text, dropped = extract_text(buf.getvalue())
+    assert "须允许读取通讯录" in text
+    assert "宋：欢迎踊跃报名" not in text, "侧栏聊天文本应被自动聚焦丢弃"
+    assert dropped >= 3
