@@ -114,9 +114,15 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
     )
 
     # 6) 组装报告（含关闭步骤与申请草稿）
+    if isinstance(model, llm.MockLLM):
+        engine = "Mock 规则模板（未接入大模型）"
+    else:
+        engine = f"{settings.llm_provider}/{getattr(model, 'model', '')}"
     rep = report.build(
         verified, slices, req, int((time.perf_counter() - t0) * 1000), blocked, perms,
         failed_batches=failed_batches,
+        engine=engine,
+        masked_count=len(masked_entities),
     )
 
     # 7) 外发残留门禁：报告全文不得含被脱敏的原始值

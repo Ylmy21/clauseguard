@@ -19,9 +19,16 @@ document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () 
   }
 })();
 
-function setStatus(msg, err) {
-  $("status").textContent = msg || "";
-  $("status").className = "status" + (err ? " err" : "");
+function setStatus(msg, err, busy) {
+  const el = $("status");
+  el.replaceChildren();
+  if (busy) {
+    const s = document.createElement("span");
+    s.className = "spinner";
+    el.append(s);
+  }
+  el.append(document.createTextNode(msg || ""));
+  el.className = "status" + (err ? " err" : "");
 }
 
 // 匿名统计 ID：随机生成存 localStorage，不含任何个人数据（服务端只存当日哈希）
@@ -45,7 +52,7 @@ $("go").addEventListener("click", async () => {
     body.image_base64 = (await fileToBase64(f)).split(",")[1];
   }
   $("go").disabled = true;
-  setStatus("审查中……（本地模型首次加载可能较慢）");
+  setStatus("审查中……", false, true);
   try {
     const resp = await fetch("/api/review", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -102,6 +109,42 @@ $("feedback-send").addEventListener("click", () => {
   });
 });
 
+// 「查看原文」：展开切片区、滚动定位、闪烁高亮（开题承诺：三类权限均可点回原文）
+function viewSource(sliceId) {
+  const details = document.querySelector("#report-card details");
+  const box = document.querySelector("#slices");
+  if (!box) return;
+  if (details) details.open = true;
+  const target = box.querySelector(`[data-sid="${sliceId}"]`);
+  if (!target) return;
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+  target.classList.remove("flash");
+  void target.offsetWidth; // 重启动画
+  target.classList.add("flash");
+}
+
+function actionsRow(f) {
+  const row = el("div", "actions");
+  const view = el("button", "copy", "查看原文");
+  view.addEventListener("click", () => viewSource(f.slice_id));
+  const flag = el("button", "flag", "⚠ 上报误报");
+  flag.addEventListener("click", () => postFeedback({
+    kind: "misreport",
+    slice_id: f.slice_id,
+    quote: (f.quote || "").slice(0, 500),
+    permission: f.permission || f.clause_type,
+  }, flag));
+  row.append(view, flag);
+  return row;
+}
+
+function sourceLine(f) {
+  const line = el("div", "sid");
+  line.append(document.createTextNode(`出处：切片 ${f.slice_id}　`));
+  line.append(el("span", "verified", "✓ 引文已逐字核验"));
+  return line;
+}
+
 function permCard(f) {
   const card = el("div", "finding " + f.classification);
   const head = el("div");
@@ -109,14 +152,17 @@ function permCard(f) {
   head.append(el("span", "perm", f.permission));
   card.append(head);
   card.append(el("blockquote", null, `“${f.quote}”`));
-  card.append(el("div", "sid", `出处：切片 ${f.slice_id}`));
+  card.append(sourceLine(f));
   card.append(el("div", "", "解释：" + f.explanation));
   if (f.consequence) card.append(el("div", "", "可能后果：" + f.consequence));
   const steps = el("div", "steps");
   if (f.ios_steps) steps.append(el("div", "", "iOS：" + f.ios_steps));
   if (f.android_steps) steps.append(el("div", "", "Android：" + f.android_steps));
-  if (steps.childNodes.length) card.append(steps);
-  card.append(flagBtn(f));
+  if (steps.childNodes.length) {
+    steps.append(el("div", "sid", "（步骤可能随系统版本变化，以实际设置为准）"));
+    card.append(steps);
+  }
+  card.append(actionsRow(f));
   return card;
 }
 
@@ -127,23 +173,12 @@ function riskCard(f) {
   head.append(el("span", "perm", f.clause_type));
   card.append(head);
   card.append(el("blockquote", null, `“${f.quote}”`));
-  card.append(el("div", "sid", `出处：切片 ${f.slice_id}`));
+  card.append(sourceLine(f));
   card.append(el("div", "", "含义：" + f.explanation));
   if (f.advice) card.append(el("div", "", "建议：" + f.advice));
   if (f.law_refs && f.law_refs.length) card.append(el("div", "law", "法规依据：" + f.law_refs.join("；")));
-  card.append(flagBtn(f));
+  card.append(actionsRow(f));
   return card;
-}
-
-function flagBtn(f) {
-  const btn = el("button", "flag", "⚠ 上报误报");
-  btn.addEventListener("click", () => postFeedback({
-    kind: "misreport",
-    slice_id: f.slice_id,
-    quote: (f.quote || "").slice(0, 500),
-    permission: f.permission || f.clause_type,
-  }, btn));
-  return btn;
 }
 
 // 归一化（去空白）后在原文切片里高亮引文位置
@@ -184,14 +219,17 @@ function render(rep) {
   perms.forEach((f) => counts[f.classification] !== undefined && counts[f.classification]++);
 
   const chips = $("chips");
-  chips.replaceChildren(
+  const chipList = [
     el("span", "chip r", `疑似越权 ${counts.suspected_overreach}`),
     el("span", "chip a", `可选 ${counts.optional}`),
     el("span", "chip g", `必要 ${counts.necessary}`),
     el("span", "chip p", `风险条款 ${risks.length}`),
+    rep.masked_count ? el("span", "chip g", `已自动脱敏 ${rep.masked_count} 处`) : null,
     el("span", "chip n", rep.blocked_count ? `拦截未展示 ${rep.blocked_count} 条（引文无法核验）` : "引文全部核验通过"),
+    rep.engine ? el("span", "chip n", `判定引擎：${rep.engine}`) : null,
     el("span", "chip n", `耗时 ${(rep.elapsed_ms / 1000).toFixed(1)}s`),
-  );
+  ].filter(Boolean);
+  chips.replaceChildren(...chipList);
   $("summary").textContent = rep.summary;
 
   const fs = $("findings");
@@ -213,6 +251,7 @@ function render(rep) {
   ss.replaceChildren();
   rep.slices.forEach((s) => {
     const row = el("div", "slice");
+    row.dataset.sid = s.slice_id;
     row.append(el("span", "sid", s.slice_id + "　"));
     const span = el("span");
     renderMarked(span, s.text, quotesBySlice[s.slice_id] || []);

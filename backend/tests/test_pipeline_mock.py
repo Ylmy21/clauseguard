@@ -36,6 +36,9 @@ def test_end_to_end_mock():
     for f in rep.findings:
         assert verify_finding(f.quote, smap[f.slice_id]), f"引文不可核验: {f.quote}"
     assert rep.blocked_count == 0
+    # 引擎标识与脱敏计数如实展示（视频拍摄时的诚实标注）
+    assert "Mock" in rep.engine
+    assert rep.masked_count >= 2  # 手机号 + 姓名
 
 
 def test_necessary_camera_not_flagged():
