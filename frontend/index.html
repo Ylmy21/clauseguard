@@ -24,17 +24,17 @@
         <button class="tab" data-mode="url">链接</button>
         <button class="tab" data-mode="image">截图</button>
       </div>
-      <div id="box-text">
+      <div id="box-text" class="tab-box active">
         <textarea id="text" placeholder="把隐私政策 / 用户协议全文粘贴到这里…"></textarea>
       </div>
-      <div id="box-url" style="display:none">
+      <div id="box-url" class="tab-box">
         <label>隐私政策网页链接（只读公开页面，自动限流；超时会提示改用粘贴）</label>
         <input type="text" id="url" placeholder="https://example.com/privacy">
       </div>
-      <div id="box-image" style="display:none">
+      <div id="box-image" class="tab-box">
         <label>协议截图（本地 OCR 识别，识别后先脱敏再分析；10MB 以内）</label>
         <input type="file" id="file" accept="image/png,image/jpeg">
-        <div id="crop-wrap" style="display:none">
+        <div id="crop-wrap">
           <p class="sid">按住鼠标在图上拖拽，框出协议文本区域——<b>只提交框内内容</b>，屏幕上其他窗口不会被识别。双击清除选框；不框选则提交整图。</p>
           <div id="crop-stage" class="crop-stage">
             <img id="crop-img" alt="截图预览">

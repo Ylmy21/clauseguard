@@ -27,19 +27,74 @@ def _get_engine():
     return _engine
 
 
-def _main_block(lines: list[dict], img_w: float) -> list[dict]:
-    """正文列聚类 + 孤立行剔除，返回应保留的行。lines: [{text,cx,cy,box}]"""
+def _median(vals: list[float]) -> float:
+    s = sorted(vals)
+    return s[len(s) // 2] if s else 0.0
+
+
+def _block_chars(block: list[dict]) -> int:
+    return sum(len(l["text"]) for l in block)
+
+
+def _x_filter(block: list[dict], img_w: float) -> list[dict]:
+    """块内列过滤：剔除与多数行不同列的文本（左右并排的窗口，y 向交错无空隙）。"""
+    if len(block) < 3 or img_w <= 0:
+        return block
+    xs = sorted(l["cx"] for l in block)
+    med = xs[len(xs) // 2]
+    keep = [l for l in block if abs(l["cx"] - med) <= img_w * 0.28]
+    return keep if len(keep) >= len(block) * 0.4 else block
+
+
+def _main_block(lines: list[dict], img_w: float, img_h: float) -> list[dict]:
+    """窗口识别（两层）：
+
+    1) y 向大空隙分块（上下排布的窗口，屏幕截图里窗口间有明显空白带）
+    2) 块内 x 列过滤（左右并排的窗口，行在 y 向交错、无空隙可切）
+    3) 跨块取舍：异列块丢、体量 < 主块 40% 的小块丢、其余保留（协议续章）
+    4) 孤立行剔除（状态栏/悬浮通知）
+
+    已知局限（如实披露）：与主块同列、上下紧邻且体量可观的块（如恰好占
+    半屏的聊天窗口与协议续章）无内容信号可分——此时保留并交由识别区域
+    回显（render_preview）让用户确认，不硬猜。
+    """
     if len(lines) < 4 or img_w <= 0:
         return lines
-    xs = sorted(l["cx"] for l in lines)
-    med = xs[len(xs) // 2]
-    keep = [l for l in lines if abs(l["cx"] - med) <= img_w * 0.30]
-    if len(keep) < len(lines) * 0.4:
-        return lines  # 疑似多栏正文，放弃自动裁剪
-    keep.sort(key=lambda l: l["cy"])
+    lines = sorted(lines, key=lambda l: l["cy"])
+    heights = [l["bbox"][3] - l["bbox"][1] for l in lines]
+    med_h = max(_median(heights), 1.0)
+    gaps = [lines[i + 1]["cy"] - lines[i]["cy"] for i in range(len(lines) - 1)]
+    thresh = max(_median(gaps) * 3.5, med_h * 3.0, img_h * 0.02)
+
+    blocks, cur = [], [lines[0]]
+    for i in range(1, len(lines)):
+        if lines[i]["cy"] - lines[i - 1]["cy"] > thresh:
+            blocks.append(cur)
+            cur = []
+        cur.append(lines[i])
+    blocks.append(cur)
+
+    blocks = [b for b in (_x_filter(b, img_w) for b in blocks) if b]
+    if not blocks:
+        return lines
+
+    if len(blocks) > 1:
+        main = max(blocks, key=_block_chars)
+        main_cx = _median([l["cx"] for l in main])
+        main_size = _block_chars(main)
+        kept: list[dict] = []
+        for b in blocks:
+            cx = _median([l["cx"] for l in b])
+            if b is main:
+                kept += b
+            elif abs(cx - main_cx) <= img_w * 0.20 and _block_chars(b) >= main_size * 0.40:
+                kept += b  # 同列且体量可观：协议续章
+        blocks = [sorted(kept, key=lambda l: l["cy"])] if kept else [main]
+
+    keep = blocks[0]
     if len(keep) >= 4:
-        gaps = sorted(keep[i + 1]["cy"] - keep[i]["cy"] for i in range(len(keep) - 1))
-        med_gap = max(gaps[len(gaps) // 2], 1.0)
+        gaps2 = [keep[i + 1]["cy"] - keep[i]["cy"] for i in range(len(keep) - 1)]
+        med_gap = max(_median(gaps2), 1.0)
         result = []
         for i, l in enumerate(keep):
             up = (l["cy"] - keep[i - 1]["cy"]) if i > 0 else med_gap
@@ -74,7 +129,7 @@ def extract_text(image_bytes: bytes, backend: str = "rapidocr") -> tuple[str, di
             "cx": sum(xs) / 4, "cy": sum(ys) / 4,
             "bbox": (min(xs), min(ys), max(xs), max(ys)),
         })
-    kept = _main_block(lines, img_w)
+    kept = _main_block(lines, img_w, img_h)
     kept_set = {id(l) for l in kept}
     meta = {
         "dropped": len(lines) - len(kept),

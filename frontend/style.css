@@ -20,6 +20,10 @@ select, input[type=text], textarea {
   font: inherit; background: #fff; }
 textarea { min-height: 140px; resize: vertical; }
 .tabs { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+/* 输入区显隐由 class 控制（初始态随 HTML，运行态随 tab 切换）——
+   不用内联 style，避免被浏览器恢复/插件清掉后三个输入区同时显示 */
+.tab-box { display: none; }
+.tab-box.active { display: block; }
 .tab { padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px;
        background: #fff; cursor: pointer; font-size: 14px; }
 .tab.active { background: var(--ink); color: #fff; border-color: var(--ink); }
@@ -72,6 +76,8 @@ label.warn { color: var(--amber); background: var(--amber-bg); border-radius: 6p
 .crop-stage canvas { position: absolute; left: 0; top: 0; cursor: crosshair; }
 #ocr-preview { max-width: 100%; border: 1px solid var(--line); border-radius: 6px;
   margin-top: 8px; display: block; }
+#crop-wrap { display: none; }
+#crop-wrap.show { display: block; }
 .feedback { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 6px; }
 footer { margin-top: 28px; font-size: 12px; color: var(--muted); }
 

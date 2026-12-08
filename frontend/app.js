@@ -7,7 +7,8 @@ let mode = "text";
 document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
   mode = b.dataset.mode;
   document.querySelectorAll(".tab").forEach((x) => x.classList.toggle("active", x === b));
-  ["text", "url", "image"].forEach((m) => $("box-" + m).style.display = m === mode ? "" : "none");
+  ["text", "url", "image"].forEach((m) =>
+    $("box-" + m).classList.toggle("active", m === mode));
 }));
 
 (async function loadCategories() {
@@ -124,7 +125,7 @@ async function croppedBase64(file) {
 
   file.addEventListener("change", async () => {
     const f = file.files[0];
-    if (!f) { $("crop-wrap").style.display = "none"; cropRect = null; return; }
+    if (!f) { $("crop-wrap").classList.remove("show"); cropRect = null; return; }
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = URL.createObjectURL(f);
     img.onload = null;
@@ -137,7 +138,7 @@ async function croppedBase64(file) {
       cropRect = null;
       return;
     }
-    $("crop-wrap").style.display = "";
+    $("crop-wrap").classList.add("show");
     await new Promise((r) => requestAnimationFrame(r)); // 等容器显示后的布局
     fitCanvas();
     cropRect = null;
@@ -183,7 +184,7 @@ async function croppedBase64(file) {
   cv.addEventListener("pointerup", () => { drag = null; });
   cv.addEventListener("dblclick", () => { cropRect = null; drawCrop(); });
   window.addEventListener("resize", () => {
-    if ($("crop-wrap").style.display !== "none") {
+    if ($("crop-wrap").classList.contains("show")) {
       fitCanvas();
       drawCrop();
     }

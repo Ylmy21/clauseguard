@@ -111,3 +111,47 @@ def test_auto_crop_drops_side_window_text():
     data_url = render_preview(buf.getvalue(), meta)
     assert data_url.startswith("data:image/jpeg;base64,")
     assert len(data_url) > 10000
+
+
+def test_window_split_upper_policy_lower_chat():
+    """窗口识别（上下布局）：上协议下微信，微信块被隔离，协议续章不受影响。"""
+    from PIL import Image, ImageDraw, ImageFont
+
+    font_path = next((p for p in FONT_CANDIDATES if os.path.exists(p) and "dejavu" not in p), None)
+    if not font_path:
+        pytest.skip("无中文字体环境")
+    font = ImageFont.truetype(font_path, 28)
+    img = Image.new("RGB", (1200, 2100), "white")
+    d = ImageDraw.Draw(img)
+    # 上半：协议正文（上下两段，中间有章节大空隙）
+    y = 20
+    for ln in ["一、为提供照片拍摄美颜滤镜功能我们需要调用相机。",
+               "我们可能将设备信息与第三方SDK共享用于广告推荐。",
+               "你上传的照片可能用于模型训练以改进美化效果。",
+               "会员到期后将自动续费按月从支付账户扣款。"]:
+        d.text((40, y), ln, fill="black", font=font)
+        y += 60
+    y += 220  # 章节大空隙
+    for ln in ["二、您可以随时在系统设置中关闭相应权限。",
+               "我们会采取加密传输等安全技术保障信息安全。",
+               "如需联系客服可发送邮件至指定邮箱咨询。",
+               "本政策适用于客户端小程序及关联网站服务。"]:
+        d.text((40, y), ln, fill="black", font=font)
+        y += 60
+    # 下半：微信聊天窗口（与协议之间隔大空隙，右下角）
+    chat_y = y + 600
+    for ln in ["幸福一家人（6）", "宋：欢迎同学们踊跃报名", "王老师：明天交材料", "收到谢谢老师"]:
+        d.text((60, chat_y), ln, fill="black", font=font)
+        chat_y += 56
+
+    from app.pipeline.ocr import extract_text
+
+    import io as _io
+
+    buf = _io.BytesIO()
+    img.save(buf, format="PNG")
+    text, meta = extract_text(buf.getvalue())
+    assert "须提供照片拍摄" in text or "照片拍摄美颜滤镜" in text, "协议上半段应保留"
+    assert "您可以随时在系统设置中关闭" in text, "协议下半段（同列续章）应保留"
+    assert "踊跃报名" not in text and "幸福一家人" not in text, "聊天窗口应被隔离"
+    assert meta["dropped"] >= 3
