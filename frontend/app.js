@@ -329,6 +329,12 @@ function render(rep) {
   } else {
     $("category-hint").style.display = "none";
   }
+  if (rep.ocr_preview) { // 所见即所审：回显系统识别的区域
+    $("ocr-preview").src = rep.ocr_preview;
+    $("ocr-preview-box").style.display = "";
+  } else {
+    $("ocr-preview-box").style.display = "none";
+  }
   const perms = rep.findings.filter((f) => f.kind === "permission");
   const risks = rep.findings.filter((f) => f.kind === "risk_clause");
   const counts = { suspected_overreach: 0, optional: 0, necessary: 0 };

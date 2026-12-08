@@ -102,7 +102,12 @@ def test_auto_crop_drops_side_window_text():
 
     buf = _io.BytesIO()
     img.save(buf, format="PNG")
-    text, dropped = extract_text(buf.getvalue())
+    text, meta = extract_text(buf.getvalue())
     assert "须允许读取通讯录" in text
     assert "宋：欢迎踊跃报名" not in text, "侧栏聊天文本应被自动聚焦丢弃"
-    assert dropped >= 3
+    assert meta["dropped"] >= 3
+    # 回显图：有丢弃时应能渲染出红框预览
+    from app.pipeline.ocr import render_preview
+    data_url = render_preview(buf.getvalue(), meta)
+    assert data_url.startswith("data:image/jpeg;base64,")
+    assert len(data_url) > 10000

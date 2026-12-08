@@ -42,6 +42,7 @@ def build(
     engine: str = "",
     masked_count: int = 0,
     category_hint: str = "",
+    ocr_preview: str = "",
 ) -> Report:
     perm_findings = [f for f in findings if f.kind == "permission"]
     risk_findings = [f for f in findings if f.kind == "risk_clause"]
@@ -70,6 +71,7 @@ def build(
         engine=engine,
         masked_count=masked_count,
         category_hint=category_hint,
+        ocr_preview=ocr_preview,
         elapsed_ms=elapsed_ms,
         input_chars=sum(len(s.text) for s in slices),
         slices=slices,

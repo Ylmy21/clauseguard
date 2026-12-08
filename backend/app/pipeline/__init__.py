@@ -49,11 +49,16 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
             raise PipelineError(f"截图解码失败：{e}", hint="请重新上传 PNG 或 JPG 格式截图。")
         if len(image_bytes) > MAX_IMAGE_BYTES:
             raise PipelineError("截图过大", hint="请上传 10MB 以内的截图，或改用粘贴文本。")
-        text, ocr_dropped = ocr.extract_text(image_bytes, settings.ocr_backend)
+        text, ocr_meta = ocr.extract_text(image_bytes, settings.ocr_backend)
+        ocr_dropped = ocr_meta.get("dropped", 0)
         if ocr_dropped:
             log.info("stage=ocr auto_crop_dropped=%d 行（自动聚焦主体文本区域）", ocr_dropped)
-            # 透明披露：告知用户有离群文本被忽略
-            note_suffix = f"本次截图自动聚焦了主要文本区域，忽略了 {ocr_dropped} 行离群内容（如其他窗口或状态栏）。"
+            note_suffix = f"本次截图自动聚焦了主要文本区域，忽略了 {ocr_dropped} 行离群内容（红框标注，可在下方预览核对）。"
+        try:
+            ocr_preview = ocr.render_preview(image_bytes, ocr_meta)  # 所见即所审：回显识别区域
+        except Exception as e:  # 回显失败不影响审查
+            log.warning("识别区域回显失败：%s", e)
+            ocr_preview = ""
     else:
         text = req.text or ""
         if not text.strip():
@@ -156,6 +161,7 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
         engine=engine,
         masked_count=len(masked_entities),
         category_hint=hint,
+        ocr_preview=locals().get("ocr_preview", ""),
     )
 
     # 7) 外发残留门禁：报告全文不得含被脱敏的原始值

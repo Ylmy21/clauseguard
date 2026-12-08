@@ -70,6 +70,8 @@ label.warn { color: var(--amber); background: var(--amber-bg); border-radius: 6p
   border: 1px solid var(--line); border-radius: 6px; overflow: hidden; user-select: none; }
 .crop-stage img { display: block; max-width: 100%; }
 .crop-stage canvas { position: absolute; left: 0; top: 0; cursor: crosshair; }
+#ocr-preview { max-width: 100%; border: 1px solid var(--line); border-radius: 6px;
+  margin-top: 8px; display: block; }
 .feedback { margin-top: 20px; border-top: 1px solid var(--line); padding-top: 6px; }
 footer { margin-top: 28px; font-size: 12px; color: var(--muted); }
 

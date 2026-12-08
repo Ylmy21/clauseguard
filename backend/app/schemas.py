@@ -64,6 +64,7 @@ class Report(BaseModel):
     engine: str = ""  # 判定引擎标识（如 glm-5.3 / mock 模板），页面如实展示
     masked_count: int = 0  # 提交内容中被自动脱敏的敏感信息条数
     category_hint: str = ""  # 所选类别与文本特征不符时的提示（如「文本更像『网络游戏』类」）
+    ocr_preview: str = ""  # 截图模式的识别区域回显（data URL）：绿框=已审查，红框=已忽略
     elapsed_ms: int
     input_chars: int
     drafts: dict[str, str] = {}  # withdraw / delete 申请草稿

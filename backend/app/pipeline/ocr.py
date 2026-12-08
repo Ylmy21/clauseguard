@@ -1,13 +1,12 @@
-"""截图 OCR：RapidOCR（本地 onnxruntime）+ 自动主体区域聚焦。
+"""截图 OCR：RapidOCR（本地）+ 自动主体聚焦 + 识别区域可视化回显。
 
-用户未手动裁剪时的自动兜底（防聊天窗口等混入）：
-1. 正文列聚类——行中心 x 与全图中位数偏差超过图宽 30% 的行丢弃
-   （聊天窗口在屏幕另一侧；真·两栏正文两栏都近中位数，不会被误删）
-2. 孤立行剔除——与前后行距均超过 4 倍中位行距的孤行丢弃
-   （状态栏时间、悬浮通知等）
-被丢弃的文本不进入后续任何环节（不脱敏、不外发）。自动聚焦为启发式，
-无法保证覆盖全部混入场景，最终兜底是流水线的聊天时间戳整体拒绝。
+透明化设计（优于特征词猜测）：OCR 看到了什么区域，就画给用户看什么区域——
+绿框 = 已审查的文本行；红框 = 自动聚焦丢弃的离群行（如侧栏聊天窗口）。
+用户确认区域不对 → 重新裁剪。所见即所审，不依赖任何内容猜测。
 """
+
+import base64
+import io
 
 from ..errors import OCRError
 
@@ -28,47 +27,79 @@ def _get_engine():
     return _engine
 
 
-def _main_block(lines: list[tuple[str, float, float]], img_w: float) -> list[tuple[str, float, float]]:
-    """lines: [(text, cx, cy)]。返回应保留的行。"""
+def _main_block(lines: list[dict], img_w: float) -> list[dict]:
+    """正文列聚类 + 孤立行剔除，返回应保留的行。lines: [{text,cx,cy,box}]"""
     if len(lines) < 4 or img_w <= 0:
         return lines
-    xs = sorted(l[1] for l in lines)
+    xs = sorted(l["cx"] for l in lines)
     med = xs[len(xs) // 2]
-    keep = [l for l in lines if abs(l[1] - med) <= img_w * 0.30]
+    keep = [l for l in lines if abs(l["cx"] - med) <= img_w * 0.30]
     if len(keep) < len(lines) * 0.4:
-        return lines  # 聚类后所剩过少：疑似多栏正文，放弃自动裁剪
-    # 孤立行剔除（按 y 排序，行距 > 4 倍中位行距且前后皆孤立）
-    keep.sort(key=lambda l: l[2])
+        return lines  # 疑似多栏正文，放弃自动裁剪
+    keep.sort(key=lambda l: l["cy"])
     if len(keep) >= 4:
-        gaps = [keep[i + 1][2] - keep[i][2] for i in range(len(keep) - 1)]
-        gaps.sort()
+        gaps = sorted(keep[i + 1]["cy"] - keep[i]["cy"] for i in range(len(keep) - 1))
         med_gap = max(gaps[len(gaps) // 2], 1.0)
         result = []
         for i, l in enumerate(keep):
-            up = (l[2] - keep[i - 1][2]) if i > 0 else med_gap
-            down = (keep[i + 1][2] - l[2]) if i < len(keep) - 1 else med_gap
+            up = (l["cy"] - keep[i - 1]["cy"]) if i > 0 else med_gap
+            down = (keep[i + 1]["cy"] - l["cy"]) if i < len(keep) - 1 else med_gap
             if up > med_gap * 4 and down > med_gap * 4:
-                continue  # 前后都空旷的孤行：状态栏/悬浮窗
+                continue
             result.append(l)
         if len(result) >= len(keep) * 0.6:
             keep = result
     return keep
 
 
-def extract_text(image_bytes: bytes, backend: str = "rapidocr") -> tuple[str, int]:
-    """OCR + 自动主体聚焦。返回 (文本, 被丢弃的行数)。"""
+def extract_text(image_bytes: bytes, backend: str = "rapidocr") -> tuple[str, dict]:
+    """OCR + 自动主体聚焦。返回 (文本, 元信息)。
+
+    元信息：{dropped: 丢弃行数, kept: 保留行 bbox 列表, dropped_boxes: 丢弃行 bbox,
+             img_size: (w, h)}——用于前端回显「系统识别与审查的区域」。
+    """
     if backend != "rapidocr":
         raise OCRError(f"未知 OCR 后端：{backend}", hint="目前支持 rapidocr")
     result, _ = _get_engine()(image_bytes)
     rows = result or []
-    lines: list[tuple[str, float, float]] = []
-    img_w = 0.0
+    lines: list[dict] = []
+    img_w = img_h = 0.0
     for box, txt, _score in rows:
         xs = [p[0] for p in box]
         ys = [p[1] for p in box]
-        cx, cy = sum(xs) / 4, sum(ys) / 4
         img_w = max(img_w, max(xs))
-        lines.append((txt, cx, cy))
+        img_h = max(img_h, max(ys))
+        lines.append({
+            "text": txt,
+            "cx": sum(xs) / 4, "cy": sum(ys) / 4,
+            "bbox": (min(xs), min(ys), max(xs), max(ys)),
+        })
     kept = _main_block(lines, img_w)
-    dropped = len(lines) - len(kept)
-    return "\n".join(l[0] for l in kept), dropped
+    kept_set = {id(l) for l in kept}
+    meta = {
+        "dropped": len(lines) - len(kept),
+        "kept": [l["bbox"] for l in kept],
+        "dropped_boxes": [l["bbox"] for l in lines if id(l) not in kept_set],
+        "img_size": (img_w, img_h),
+    }
+    return "\n".join(l["text"] for l in kept), meta
+
+
+def render_preview(image_bytes: bytes, meta: dict) -> str:
+    """在提交图上叠加识别区域：绿框=已审查，红框=已忽略。返回 data URL。"""
+    from PIL import Image, ImageDraw
+
+    img = Image.open(io.BytesIO(image_bytes)).convert("RGBA")
+    overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(overlay)
+    w = max(3, img.width // 300)
+    for b in meta.get("dropped_boxes") or []:
+        d.rectangle(b, fill=(220, 40, 40, 55), outline=(220, 40, 40, 200), width=w)
+    for b in meta.get("kept") or []:
+        d.rectangle(b, outline=(26, 148, 65, 235), width=w)
+    img = Image.alpha_composite(img, overlay)
+    if img.width > 860:  # 控制 base64 体积
+        img = img.resize((860, max(1, int(img.height * 860 / img.width))))
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="JPEG", quality=72)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
