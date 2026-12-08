@@ -44,8 +44,11 @@ def test_security_headers():
     app.add_middleware(SecurityHeadersMiddleware)
     resp = TestClient(app).get("/x")
     assert resp.headers["X-Content-Type-Options"] == "nosniff"
-    assert "default-src 'self'" in resp.headers["Content-Security-Policy"]
+    csp = resp.headers["Content-Security-Policy"]
+    assert "default-src 'self'" in csp
     assert resp.headers["X-Frame-Options"] == "DENY"
+    # 回归：截图预览用 blob: URL，img-src 必须放行（曾因缺失导致预览只显示 alt 文字）
+    assert "img-src 'self' data: blob:" in csp
 
 
 def test_health_deep_mock(monkeypatch):
