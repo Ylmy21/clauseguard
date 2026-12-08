@@ -55,7 +55,8 @@ blockquote { margin: 8px 0; padding: 8px 12px; background: var(--bg);
 details { margin-top: 16px; }
 summary { cursor: pointer; font-size: 14px; color: var(--muted); }
 .slice { font-size: 13px; border-bottom: 1px dashed var(--line); padding: 4px 0; }
-.slice mark { background: #fff3bf; padding: 0 1px; }
+.slice .sid { display: block; margin-bottom: 1px; }
+.slice mark { background: #fff3bf; padding: 0 1px; font-weight: 600; }
 textarea.draft { min-height: 150px; font-size: 13px; margin-top: 6px; }
 button.copy { margin-top: 6px; padding: 4px 12px; font-size: 13px; cursor: pointer;
   border: 1px solid var(--line); border-radius: 6px; background: #fff; }

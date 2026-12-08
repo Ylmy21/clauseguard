@@ -252,7 +252,8 @@ function render(rep) {
   rep.slices.forEach((s) => {
     const row = el("div", "slice");
     row.dataset.sid = s.slice_id;
-    row.append(el("span", "sid", s.slice_id + "　"));
+    const head = el("div", "sid", (s.context ? s.context + "　·　" : "") + s.slice_id);
+    row.append(head);
     const span = el("span");
     renderMarked(span, s.text, quotesBySlice[s.slice_id] || []);
     row.append(span);

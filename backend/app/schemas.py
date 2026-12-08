@@ -22,6 +22,7 @@ class ReviewRequest(BaseModel):
 class Slice(BaseModel):
     slice_id: str  # S001…
     text: str
+    context: str = ""  # 章节上下文路径，如「一、【游戏账号】 > 2.1」
 
 
 class Candidate(BaseModel):

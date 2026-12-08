@@ -36,7 +36,27 @@ def html_to_text(html: str) -> str:
         ("&gt;", ">"), ("&quot;", '"'), ("&#39;", "'"),
     ]:
         html = html.replace(a, b)
-    return _BLANK.sub("\n\n", html).strip()
+    # 导航/语言切换等无标点短行（table 布局页面常见）：连续 ≥3 行成块才整块丢弃，
+    # 避免误删正文里的单个短行（正文条款均有句读，单行短句保留）
+    lines = html.split("\n")
+    kept: list[str] = []
+    run: list[str] = []
+    for ln in lines + ["x" * 20]:  # 哨兵行，冲刷末尾的短行块
+        if _NOISE_LINE.match(ln.strip()):
+            run.append(ln)
+        else:
+            if len(run) < 3:
+                kept.extend(run)
+            run = []
+        if not _NOISE_LINE.match(ln.strip()):
+            kept.append(ln)
+    kept.pop()  # 去掉哨兵
+    return _BLANK.sub("\n\n", "\n".join(kept)).strip()
+
+
+# 纯中英字母/空格、无标点、短于 8 字的行（如「公众平台」「English」）。
+# 不含数字：裸编号行（如 "1.2"）是章节上下文的来源，不丢。
+_NOISE_LINE = re.compile(r"^[一-鿿A-Za-z ]{1,7}$")
 
 
 def assert_public_url(url: str) -> None:
