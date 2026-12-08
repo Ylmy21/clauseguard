@@ -63,8 +63,9 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
             f"文本过长（{len(text)} 字符）", hint=f"单次最多 {MAX_TEXT_CHARS} 字符，请分段提交。"
         )
 
-    # 聊天界面检测：截图误含微信/聊天窗口时整体拒绝——句中散落人名无法靠规则
-    # 全部脱净，宁可拒绝也不让他人姓名随请求外发（伦理承诺优先于可用性）
+    # 聊天界面检测：截图误含微信/聊天窗口时分级处理——
+    # ≥2 处时间特征整体拒绝（句中散落人名无法靠规则全部脱净）；
+    # 恰 1 处不阻断但报告警示（裁剪框内常无时间戳，信号不足时靠透明提示）
     chat_score = desensitize.count_chat_features(text)
     if chat_score >= CHAT_FEATURE_LIMIT:
         raise PipelineError(
@@ -72,6 +73,8 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
             hint="截图可能截到了微信等聊天界面。请只截取协议文本区域后重新上传，"
             "或改用粘贴文本。你的截图不会被保存。",
         )
+    if chat_score == 1:
+        note_suffix += "注意：检测到 1 处聊天时间特征，提交内容可能混有非协议文本（如聊天窗口），请核对切片列表。"
 
     # 2) 脱敏（仅内存）
     text, masked_entities = desensitize.desensitize(text)
