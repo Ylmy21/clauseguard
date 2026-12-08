@@ -81,3 +81,24 @@ def test_semicolon_list_kept_together():
     slices = split_clauses(text)
     joined = [s for s in slices if "设备型号" in s.text]
     assert joined and "登录IP地址" in joined[0].text, "分号列举应保持在一句话里"
+
+
+def test_wrapped_word_not_broken():
+    # 网页排版换行切断词语：各条\n款内容 是一个词，不能断片
+    text = "请您务必审慎阅读、充分理解各条\n款内容，特别是免除或者限制责任的条款。\n更新后的协议全文。"
+    slices = split_clauses(text)
+    joined = "".join(s.text for s in slices)
+    assert "各条款内容" in joined, "断词换行应被合并"
+
+
+def test_adjacent_slices_overlap_one_sentence():
+    text = (
+        "第一句完整内容用于测试重叠机制。第二句也是完整的内容继续填充。"
+        "第三句继续增加文本量以满足最小长度要求。第四句继续保持完整语义。"
+        "第五句确保切片数量足够产生相邻关系。第六句收尾补充更多文字内容。"
+    )
+    slices = split_clauses(text)
+    assert len(slices) >= 2
+    for i in range(1, len(slices)):
+        prev_tail = split_clauses.__globals__["split_sentences"](slices[i - 1].text)[-1]
+        assert slices[i].text.startswith(prev_tail), "相邻切片应重叠前片最后一句"

@@ -292,32 +292,43 @@ function riskCard(f) {
   return card;
 }
 
-// 归一化（去空白）后在原文切片里高亮引文位置
-function renderMarked(container, text, quotes) {
+// 归一化（去空白）后在原文切片里高亮引文位置 + 权限关键词加粗
+function renderMarked(container, text, quotes, boldWords) {
   const norm = (s) => s.replace(/\s+/g, "");
   const nText = norm(text);
-  const ranges = [];
+  const ranges = []; // [start, end, isQuote]
   for (const q of quotes) {
     const nq = norm(q);
     const i = nText.indexOf(nq);
     if (i < 0 || !nq) continue;
-    const target = i + nq.length - 1; // 归一化末字符索引
+    const target = i + nq.length - 1;
     let ni = -1, s = -1, e = -1;
     for (let j = 0; j < text.length; j++) {
       if (!/\s/.test(text[j])) ni++;
       if (s < 0 && ni >= i) s = j;
       if (ni >= target) { e = j + 1; break; }
     }
-    if (s >= 0 && e > s) ranges.push([s, e]);
+    if (s >= 0 && e > s) ranges.push([s, e, true]);
   }
-  ranges.sort((a, b) => a[0] - b[0]);
+  for (const w of boldWords || []) {
+    if (!w) continue;
+    let from = 0;
+    for (;;) {
+      const a = text.indexOf(w, from);
+      if (a < 0) break;
+      ranges.push([a, a + w.length, false]);
+      from = a + w.length;
+    }
+  }
+  ranges.sort((a, b) => a[0] - b[0] || (b[2] ? 1 : 0) - (a[2] ? 1 : 0));
   let pos = 0;
-  for (const [a, b] of ranges) {
-    if (a < pos) continue;
+  for (const r of ranges) {
+    const [a, b, isQuote] = r;
+    if (a < pos) continue; // 重叠区间：先到者（引文优先）胜
     container.append(text.slice(pos, a));
-    const m = document.createElement("mark");
-    m.textContent = text.slice(a, b);
-    container.append(m);
+    const node = isQuote ? document.createElement("mark") : document.createElement("b");
+    node.textContent = text.slice(a, b);
+    container.append(node);
     pos = b;
   }
   container.append(text.slice(pos));
@@ -378,7 +389,7 @@ function render(rep) {
     const head = el("div", "sid", (s.context ? s.context + "　·　" : "") + s.slice_id);
     row.append(head);
     const span = el("span");
-    renderMarked(span, s.text, quotesBySlice[s.slice_id] || []);
+    renderMarked(span, s.text, quotesBySlice[s.slice_id] || [], rep.highlight_keywords);
     row.append(span);
     ss.append(row);
   });

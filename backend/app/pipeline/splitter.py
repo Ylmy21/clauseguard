@@ -44,8 +44,19 @@ def _digit_bridge(text: str, i: int) -> bool:
     return prev.isdigit() and nxt.isdigit()
 
 
+def _merge_wrapped_lines(text: str) -> str:
+    """合并排版换行造成的断词：汉字+换行+汉字 → 删除换行。
+
+    网页/OCR 文本的换行多数只是排版（「充分理解各条\\n款内容」是一个词
+    「各条款内容」被折行），中文无空格分词，行中间的换行不应切断语义。
+    句末标点后的换行不受影响（仍为切分点）。
+    """
+    return re.sub(r"([一-鿿，、；：）】」》])\n(?=[一-鿿（【「《0-9A-Za-z])", r"\1", text)
+
+
 def split_sentences(text: str) -> list[str]:
     """按句切分（保留切分字符）。规则见模块 docstring。"""
+    text = _merge_wrapped_lines(text)
     sentences: list[str] = []
     depth = 0  # 书名号深度
     start = 0
@@ -103,4 +114,15 @@ def split_clauses(text: str, min_len: int = _MIN_LEN, max_len: int = _MAX_LEN) -
             s = s[max_len:]
         if s:
             out.append((ctx, s))
-    return [Slice(slice_id=f"S{i + 1:03d}", text=t, context=c) for i, (c, t) in enumerate(out)]
+    # 相邻切片重叠一句（前一片的最后一句作为下一片的开头），保证上下文连贯；
+    # 引文核验基于切片自身文本，重叠不影响逐字匹配
+    overlapped: list[tuple[str, str]] = []
+    for i, (ctx, s) in enumerate(out):
+        if i > 0:
+            prev_sents = split_sentences(out[i - 1][1])
+            if len(prev_sents) >= 1:
+                tail = prev_sents[-1]
+                if not s.startswith(tail):
+                    s = tail + s
+        overlapped.append((ctx, s))
+    return [Slice(slice_id=f"S{i + 1:03d}", text=t, context=c) for i, (c, t) in enumerate(overlapped)]

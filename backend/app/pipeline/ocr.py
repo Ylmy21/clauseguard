@@ -65,19 +65,42 @@ def _x_overlap(a, b) -> float:
     return max(0.0, w) / max(1.0, min(a[2] - a[0], b[2] - b[0]))
 
 
-def _filter_by_layout(lines: list[dict], regions: list) -> list[dict] | None:
-    """按版面区域过滤：主区域 = 面积最大的 text 块。
+def _y_gap(a, b) -> float:
+    return max(0.0, max(a[1] - b[3], b[1] - a[3]))
 
-    保留：行中心落在主区域内（含 12% padding），或落在 title 类块内
-    （标题天然属于协议，且常与正文分离检测）。
-    其余 text 块（左右并排或上下排布的其他窗口，含聊天）整块排除——
-    协议被切成多段时可能丢失部分正文，但丢失部分会在红框回显中可见，
-    方向是「宁少审、不外泄」，由用户确认后重新裁剪。
-    过滤结果覆盖率过低时返回 None（疑似模型误检，交由规则法兜底）。
+
+def _filter_by_layout(lines: list[dict], regions: list, img_h: float = 0.0) -> list[dict] | None:
+    """按版面区域过滤。
+
+    主区域 = 面积最大的 text 块，迭代并入满足「x 投影重合 ≥80% 且纵向紧邻
+    （间隙 ≤ 主块高 50% 或图高 3%）」的其他 text 块——同窗口正文常被模型按
+    章节切成多段（实测四段 x∈[790,1714]、间隙 60-80px 全部并入）；隔了半屏
+    的同列窗口（如上协议下聊天）因纵向不邻接而排除。聊天窗口通常被检为
+    figure（深色侧栏+头像），天然不进 text 集。title 块单独收编。
+    其余整块排除（红框回显可见）——「宁少审、不外泄」。
+    覆盖率过低时返回 None（规则法兜底）。
     """
     if not regions:
         return None
-    main, main_cls = regions[0]
+    main = regions[0][0]
+    texts = [r for r in regions if r[1] == "text"]
+    merged_ids = {id(main)}
+    changed = True
+    while changed:
+        changed = False
+        for r in texts:
+            if id(r) in merged_ids:
+                continue
+            b = r[0]
+            if _x_overlap(b, main) >= 0.80 and _y_gap(b, main) <= max(
+                (main[3] - main[1]) * 0.5, img_h * 0.03, 30.0
+            ):
+                main = (
+                    min(main[0], b[0]), min(main[1], b[1]),
+                    max(main[2], b[2]), max(main[3], b[3]),
+                )
+                merged_ids.add(id(r))
+                changed = True
     mx0, my0, mx1, my1 = main
     pad_x = (mx1 - mx0) * 0.12
     pad_y = (my1 - my0) * 0.12 + 20
@@ -211,7 +234,7 @@ def extract_text(image_bytes: bytes, backend: str = "rapidocr") -> tuple[str, di
             "bbox": (min(xs), min(ys), max(xs), max(ys)),
         })
 
-    kept = _filter_by_layout(lines, _layout_regions(image_bytes))
+    kept = _filter_by_layout(lines, _layout_regions(image_bytes), img_h)
     method = "layout-model"
     if kept is None:
         kept = _main_block(lines, img_w, img_h)

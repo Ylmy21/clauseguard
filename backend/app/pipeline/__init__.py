@@ -155,6 +155,14 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
     best, score = rules.detect_category(text)
     if best and best != req.app_category:
         hint = f"文本特征更像「{best}」类（命中 {score} 个特征词）。当前按「{req.app_category}」的必要信息范围审查，若类别有误请重新选择。"
+    # 命中权限的关键词平铺（切片展示加粗用）
+    hit_perms = {f.permission for f in verified if f.kind == "permission"}
+    keywords = sorted({
+        kw
+        for perm, meta in (perms or {}).items()
+        if perm in hit_perms
+        for kw in (meta or {}).get("keywords", [])
+    })
     rep = report.build(
         verified, slices, req, int((time.perf_counter() - t0) * 1000), blocked, perms,
         failed_batches=failed_batches,
@@ -162,6 +170,7 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
         masked_count=len(masked_entities),
         category_hint=hint,
         ocr_preview=locals().get("ocr_preview", ""),
+        highlight_keywords=keywords,
     )
 
     # 7) 外发残留门禁：报告全文不得含被脱敏的原始值

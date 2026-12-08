@@ -65,6 +65,7 @@ class Report(BaseModel):
     masked_count: int = 0  # 提交内容中被自动脱敏的敏感信息条数
     category_hint: str = ""  # 所选类别与文本特征不符时的提示（如「文本更像『网络游戏』类」）
     ocr_preview: str = ""  # 截图模式的识别区域回显（data URL）：绿框=已审查，红框=已忽略
+    highlight_keywords: list[str] = []  # 命中权限的关键词（切片展示时加粗）
     elapsed_ms: int
     input_chars: int
     drafts: dict[str, str] = {}  # withdraw / delete 申请草稿

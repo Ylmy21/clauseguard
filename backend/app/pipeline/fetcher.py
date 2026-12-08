@@ -34,6 +34,10 @@ def html_to_text(html: str) -> str:
     for a, b in [
         ("&nbsp;", " "), ("&amp;", "&"), ("&lt;", "<"),
         ("&gt;", ">"), ("&quot;", '"'), ("&#39;", "'"),
+        ("&ldquo;", "“"), ("&rdquo;", "”"),
+        ("&lsquo;", "‘"), ("&rsquo;", "’"),
+        ("&mdash;", "—"), ("&hellip;", "…"),
+        ("&middot;", "·"), ("&copy;", "©"),
     ]:
         html = html.replace(a, b)
     # 导航/语言切换等无标点短行（table 布局页面常见）：连续 ≥3 行成块才整块丢弃，
