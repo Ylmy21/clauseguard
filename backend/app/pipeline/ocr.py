@@ -37,13 +37,42 @@ def _block_chars(block: list[dict]) -> int:
 
 
 def _x_filter(block: list[dict], img_w: float) -> list[dict]:
-    """块内列过滤：剔除与多数行不同列的文本（左右并排的窗口，y 向交错无空隙）。"""
+    """块内列过滤（左右并排窗口，y 向交错无空隙可切）。
+
+    用「左边缘对齐」而非行中心：网页正文/聊天窗口各自的文字有一个共同的
+    左缘起点，比长短不一的行中心稳得多。步骤：
+    1) 行左边缘 x0 的密度峰 = 主窗口的左缘簇
+    2) 峰窗外的行，仅当其中心也远离主块中心（异列强信号）才丢弃——
+       居中标题/缩进条款因此保留，聊天窗口（左缘与中心都在另一侧）必丢
+    """
     if len(block) < 3 or img_w <= 0:
         return block
-    xs = sorted(l["cx"] for l in block)
-    med = xs[len(xs) // 2]
-    keep = [l for l in block if abs(l["cx"] - med) <= img_w * 0.28]
-    return keep if len(keep) >= len(block) * 0.4 else block
+    import bisect
+
+    x0s = sorted(l["bbox"][0] for l in block)
+    win = max(img_w * 0.10, 1.0)
+    best_lo, best_cnt = x0s[0], 0
+    for i, x in enumerate(x0s):
+        j = bisect.bisect_right(x0s, x + win)
+        if j - i > best_cnt:
+            best_cnt, best_lo = j - i, x
+    in_cluster = [l for l in block if best_lo - win * 0.5 <= l["bbox"][0] <= best_lo + win * 2.0]
+    if len(in_cluster) < len(block) * 0.35:
+        # 左缘不聚簇（罕见），退回中心中位法
+        xs = sorted(l["cx"] for l in block)
+        med = xs[len(xs) // 2]
+        keep = [l for l in block if abs(l["cx"] - med) <= img_w * 0.28]
+        return keep if len(keep) >= len(block) * 0.4 else block
+    med_cx = _median([l["cx"] for l in in_cluster])
+    keep = []
+    for l in block:
+        if best_lo - win * 0.5 <= l["bbox"][0] <= best_lo + win * 2.0:
+            keep.append(l)
+        elif abs(l["cx"] - med_cx) > img_w * 0.22:  # 异列强信号才丢
+            continue
+        else:
+            keep.append(l)  # 居中标题/缩进条款等
+    return keep
 
 
 def _main_block(lines: list[dict], img_w: float, img_h: float) -> list[dict]:
