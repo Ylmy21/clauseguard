@@ -133,3 +133,45 @@ def test_input_too_long_rejected():
 def test_missing_input():
     with pytest.raises(PipelineError):
         run_review(ReviewRequest(mode="text", text="  ", app_category="拍摄美化"), _settings())
+
+
+def test_overlapping_slices_do_not_inflate_permission_count():
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[2] / "docs/demo/demo_policy.txt").read_text()
+    rep = run_review(ReviewRequest(mode="text", text=text, app_category="拍摄美化"), _settings())
+    keys = [(f.permission, f.classification, "".join(f.quote.split()))
+            for f in rep.findings if f.kind == "permission"]
+    assert len(keys) == len(set(keys)), "相邻切片重叠不能让同一判断重复计数"
+
+
+def test_report_keeps_different_judgments_and_source_evidence():
+    from app.pipeline.report import build
+    from app.schemas import Finding, Slice
+
+    quote = "相机权限用于拍摄。"
+    findings = [Finding(permission="相机", classification=cls, slice_id=sid,
+                        quote=quote, explanation="测试判定")
+                for sid, cls in [("S001", "necessary"), ("S002", "necessary"),
+                                 ("S002", "optional")]]
+    rep = build(findings, [Slice(slice_id=sid, text=quote) for sid in ("S001", "S002")],
+                ReviewRequest(mode="text", text=quote, app_category="拍摄美化"),
+                1, 0, {})
+    assert [(f.slice_id, f.classification) for f in rep.findings] == [
+        ("S001", "necessary"), ("S002", "optional")]
+    assert "权限相关 2 条" in rep.summary
+    assert "必要 1" in rep.summary and "可选 1" in rep.summary
+
+
+def test_malformed_model_array_cannot_become_an_empty_success(monkeypatch):
+    from app.pipeline.llm import OpenAILLM
+
+    class MalformedModel(OpenAILLM):
+        def _call_raw(self, batch, category_info):
+            return "[broken JSON"
+
+    model = MalformedModel("http://localhost:1", "synthetic", "unused")
+    _patch_llm(monkeypatch, model)
+    with pytest.raises(PipelineError):
+        run_review(ReviewRequest(mode="text", text="须允许读取通讯录。",
+                                 app_category="拍摄美化"), _settings())

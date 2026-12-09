@@ -2,12 +2,13 @@
 
 用 Pillow + 系统中文字体生成「协议截图」，走 image 模式全流程：
 OCR → 脱敏 → 切片 → 规则 → Mock 判定 → 引文核验 → 报告。
-CI 不装 rapidocr，自动跳过。
+未安装 rapidocr 时自动跳过；CI 的 ocr-smoke 安装完整依赖并验证入库截图。
 """
 
 import base64
 import io
 import os
+from pathlib import Path
 
 import pytest
 
@@ -64,6 +65,26 @@ def test_screenshot_end_to_end():
     assert "通讯录" in perms, f"OCR 结果应命中通讯录：slices={rep.slices}"
     assert "自动续费" in risks
     assert "13812345678" not in rep.model_dump_json()  # 截图里的手机号已脱敏
+
+
+def test_repository_screenshot_produces_traceable_report():
+    """使用已入库截图，无需机器装中文字体；复现标题吞正文导致的 422。"""
+    from app.core.config import Settings
+    from app.pipeline import run_review
+    from app.pipeline.verify import verify_finding
+    from app.schemas import ReviewRequest
+
+    image = Path(__file__).resolve().parents[2] / "docs/demo/demo_screenshot.png"
+    rep = run_review(ReviewRequest(
+        mode="image", image_base64=base64.b64encode(image.read_bytes()).decode("ascii"),
+        app_category="拍摄美化", app_name="仓库合成截图",
+    ), Settings(llm_provider="mock"))
+    assert rep.slices
+    renewals = [f for f in rep.findings if f.clause_type == "自动续费"]
+    assert renewals, "识别到的会员续费正文必须进入报告"
+    smap = {s.slice_id: s.text for s in rep.slices}
+    assert all(verify_finding(f.quote, smap[f.slice_id]) for f in renewals)
+    # 这里只验证识别正文不丢失；版面模型仍可能排除上半部联系方式，不能据此宣称完整脱敏。
 
 
 def test_auto_crop_drops_side_window_text():

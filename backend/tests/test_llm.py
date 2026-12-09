@@ -48,12 +48,93 @@ def test_retry_recovers():
     assert llm.calls == 2
 
 
-def test_empty_array_ok():
-    assert ScriptedLLM(["[]"]).judge(CAND, INFO, {}) == ([], 0)
+def test_empty_array_cannot_silently_skip_candidates():
+    llm = ScriptedLLM(["[]"])
+    assert llm.judge(CAND, INFO, {}) == ([], 1)
+    assert llm.calls == 2
 
 
 def test_markdown_fence_stripped():
-    assert ScriptedLLM(["```json\n[]\n```"]).judge(CAND, INFO, {}) == ([], 0)
+    findings, failed = ScriptedLLM(["```json\n" + GOOD + "\n```"]).judge(CAND, INFO, {})
+    assert failed == 0 and len(findings) == 1
+
+
+def test_partial_candidate_coverage_retries_and_reports_failure():
+    second = Candidate(slice=Slice(slice_id="S002", text="需要使用相机。"), permission="相机")
+    llm = ScriptedLLM([GOOD])
+    assert llm.judge(CAND + [second], INFO, {}) == ([], 1)
+    assert llm.calls == 2
+
+
+def test_partial_candidate_coverage_can_recover():
+    import json
+
+    second = Candidate(slice=Slice(slice_id="S002", text="需要使用相机。"), permission="相机")
+    complete = json.loads(GOOD) + [{
+        "slice_id": "S002", "permission": "相机", "classification": "necessary",
+        "quote": "需要使用相机。", "explanation": "拍照需要相机", "consequence": "",
+    }]
+    llm = ScriptedLLM([GOOD, json.dumps(complete, ensure_ascii=False)])
+    findings, failed = llm.judge(CAND + [second], INFO, {})
+    assert failed == 0 and len(findings) == 2 and llm.calls == 2
+
+
+def test_malformed_array_is_retried_then_failed():
+    llm = ScriptedLLM(["[not valid json"])
+    assert llm.judge(CAND, INFO, {}) == ([], 1)
+    assert llm.calls == 2
+
+
+def test_invalid_item_is_retried_then_failed():
+    bad = '[{"slice_id":"S001","permission":"相机","classification":"necessary",' \
+          '"quote":"须允许读取通讯录","explanation":"错误绑定","consequence":""}]'
+    llm = ScriptedLLM([bad])
+    assert llm.judge(CAND, INFO, {}) == ([], 1)
+    assert llm.calls == 2
+
+
+def test_invalid_item_retries_and_recovers():
+    bad = '[{"slice_id":"S001","permission":"相机","classification":"necessary",' \
+          '"quote":"须允许读取通讯录","explanation":"错误绑定","consequence":""}]'
+    llm = ScriptedLLM([bad, GOOD])
+    findings, failed = llm.judge(CAND, INFO, {})
+    assert failed == 0 and len(findings) == 1
+    assert llm.calls == 2
+
+
+def test_one_invalid_item_rejects_the_whole_batch():
+    mixed = (
+        '[{"slice_id":"S001","permission":"通讯录","classification":"suspected_overreach",'
+        '"quote":"须允许读取通讯录","explanation":"超范围","consequence":""},'
+        '{"slice_id":"S999","permission":"通讯录","classification":"suspected_overreach",'
+        '"quote":"伪造引文","explanation":"无效条目","consequence":""}]'
+    )
+    assert ScriptedLLM([mixed]).judge(CAND, INFO, {}) == ([], 1)
+
+
+def test_missing_permission_inferred_only_for_unique_slice_candidate():
+    missing = (
+        '[{"slice_id":"S001","classification":"suspected_overreach",'
+        '"quote":"须允许读取通讯录","explanation":"超范围","consequence":""}]'
+    )
+    findings, failed = ScriptedLLM([missing]).judge(CAND, INFO, {})
+    assert failed == 0 and findings[0].permission == "通讯录"
+
+    multi = CAND + [Candidate(slice=CAND[0].slice, permission="位置")]
+    assert ScriptedLLM([missing]).judge(multi, INFO, {}) == ([], 1)
+
+
+def test_wrong_field_types_fail_the_batch():
+    wrong_type = (
+        '[{"slice_id":"S001","permission":"通讯录","classification":"suspected_overreach",'
+        '"quote":["须允许读取通讯录"],"explanation":"超范围","consequence":""}]'
+    )
+    assert ScriptedLLM([wrong_type]).judge(CAND, INFO, {}) == ([], 1)
+
+
+def test_unknown_category_rejects_non_optional_classification():
+    unknown = {**INFO, "known": False}
+    assert ScriptedLLM([GOOD]).judge(CAND, unknown, {}) == ([], 1)
 
 
 def test_no_candidates_skips_api():
@@ -65,8 +146,9 @@ def test_no_candidates_skips_api():
 def test_extract_json_array_variants():
     assert _extract_json_array('[{"a":1}]') == [{"a": 1}]
     assert _extract_json_array('前缀文字 [{"a":1}] 后缀') == [{"a": 1}]
-    assert _extract_json_array("完全不是 JSON") == []
-    assert _extract_json_array('{"a":1}') == []  # 非数组
+    assert _extract_json_array("完全不是 JSON") is None
+    assert _extract_json_array('{"a":1}') is None  # 非数组
+    assert _extract_json_array("[not valid json") is None
 
 
 def test_sdk_error_becomes_pipeline_error():

@@ -102,3 +102,27 @@ def test_adjacent_slices_overlap_one_sentence():
     for i in range(1, len(slices)):
         prev_tail = split_clauses.__globals__["split_sentences"](slices[i - 1].text)[-1]
         assert slices[i].text.startswith(prev_tail), "相邻切片应重叠前片最后一句"
+
+
+def test_ocr_heading_does_not_swallow_short_body():
+    # 自带演示截图实际 OCR 结果；以前合并标题换行后整段被当成标题丢弃。
+    text = "三、会员服务\n免费试用期结束后将自动续费，\n按月从你的支付账户扣款。"
+    slices = split_clauses(text)
+    assert len(slices) == 1
+    assert slices[0].text == "免费试用期结束后将自动续费，按月从你的支付账户扣款。"
+    assert slices[0].context == "三、会员服务"
+
+
+def test_chapter_boundary_preserves_both_bodies_without_cross_chapter_overlap():
+    text = "一、数据共享\n信息仅在本机处理\n二、会员服务\n会员到期后自动续费。"
+    slices = split_clauses(text)
+    assert [(s.context, s.text) for s in slices] == [
+        ("一、数据共享", "信息仅在本机处理"),
+        ("二、会员服务", "会员到期后自动续费。"),
+    ]
+
+
+def test_new_chapter_clears_previous_section_context():
+    slices = split_clauses("一、数据共享\n1.2\n我们可能共享设备信息。\n二、会员服务\n会员到期后自动续费。")
+    assert slices[0].context == "一、数据共享 > 1.2"
+    assert slices[1].context == "二、会员服务"

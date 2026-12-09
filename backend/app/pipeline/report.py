@@ -45,6 +45,17 @@ def build(
     ocr_preview: str = "",
     highlight_keywords: list[str] | None = None,
 ) -> Report:
+    # 相邻切片共享原句；保留一个可核验出处，避免重复卡片与计数。
+    # 不同分类或解释仍保留，不能靠去重隐藏相互矛盾的判断。
+    unique, seen = [], set()
+    for finding in findings:
+        key = (finding.kind, finding.permission, finding.clause_type,
+               finding.classification, "".join(finding.quote.split()),
+               finding.explanation, finding.consequence)
+        if key not in seen:
+            seen.add(key)
+            unique.append(finding)
+    findings = unique
     perm_findings = [f for f in findings if f.kind == "permission"]
     risk_findings = [f for f in findings if f.kind == "risk_clause"]
 

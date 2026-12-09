@@ -70,7 +70,7 @@ pip install -r requirements.txt
 ollama pull qwen2.5:7b
 cp .env.example .env              # 默认指向本机 Ollama；同学调试可切云 API（见 .env.example 注释）
 
-python -m pytest                  # 52 项单测：引文对抗样本、脱敏残留、风险条款、限流、LLM 分批/重试/异常转译、截图 OCR 端到端
+python -m pytest                  # 回归测试；截图测试需完整依赖，部分生成截图测试还需中文字体
 uvicorn app.main:app --reload --port 8000
 # 浏览器打开 http://localhost:8000
 ```
@@ -89,6 +89,7 @@ uvicorn app.main:app --reload --port 8000
    **脱敏**为【已脱敏:…】；底部有权限关闭步骤与申请草稿
 
 演示素材说明与视频分镜建议见 [docs/中期材料.md](docs/中期材料.md)。
+可靠性修复、评测口径及验证边界见 [docs/可靠性与评测改进.md](docs/可靠性与评测改进.md)。
 接入真模型（智谱 glm-5.3）后同一演示约 6 秒完成，且能区分同一权限在不同条款
 语境下的必要性（如「索权通讯录」疑似越权 vs「联系客服」可选）。
 
