@@ -162,9 +162,14 @@ class OpenAILLM:
                     "可访问 /api/health?deep=1 检查端点，或切换 LLM_PROVIDER。",
                 ) from e
             items = _extract_json_array(content)
-            if items or "[" in content:  # '[]' 是合法的「无结论」
-                return _parse_findings(items, batch)
-            log.warning("模型输出无法解析为 JSON（第 %d 次），%s", attempt + 1,
+            findings = (
+                _parse_findings(items, batch, category_info)
+                if items is not None
+                else None
+            )
+            if findings is not None:
+                return findings
+            log.warning("模型输出格式或候选绑定无效（第 %d 次），%s", attempt + 1,
                         "重试" if attempt == 0 else "放弃该批")
         return None
 
@@ -196,50 +201,87 @@ def _build_prompt(candidates: list[Candidate], category_info: dict) -> str:
     return "\n".join(lines)
 
 
-def _extract_json_array(content: str) -> list:
+def _extract_json_array(content: str) -> list | None:
+    """提取模型返回的 JSON 数组；格式无效时返回 None，合法空数组返回 []。"""
     content = content.strip()
     if content.startswith("```"):
         content = re.sub(r"^```[a-zA-Z]*\n?|\n?```$", "", content).strip()
     try:
         data = json.loads(content)
-        return data if isinstance(data, list) else []
+        return data if isinstance(data, list) else None
     except json.JSONDecodeError:
-        m = re.search(r"\[.*\]", content, re.S)
-        if not m:
-            return []
+        # 兼容模型在数组前后附带少量解释；从第一个 '[' 开始严格解码一个值，
+        # 避免用宽松正则把截断数组误当成合法的空结果。
+        start = content.find("[")
+        if start < 0:
+            return None
         try:
-            data = json.loads(m.group(0))
-            return data if isinstance(data, list) else []
+            data, _end = json.JSONDecoder().raw_decode(content[start:])
+            return data if isinstance(data, list) else None
         except json.JSONDecodeError:
-            return []
+            return None
 
 
-def _parse_findings(items: list, candidates: list[Candidate]) -> list[Finding]:
-    cand_ids = {c.slice.slice_id: c.permission for c in candidates}
+def _parse_findings(
+    items: list,
+    candidates: list[Candidate],
+    category_info: dict,
+) -> list[Finding] | None:
+    """严格校验模型条目与候选覆盖；异常或漏评则整批重试。"""
+    allowed_by_slice: dict[str, set[str]] = {}
+    for candidate in candidates:
+        allowed_by_slice.setdefault(candidate.slice.slice_id, set()).add(candidate.permission)
+
     findings: list[Finding] = []
+    seen: set[tuple[str, str]] = set()
     for it in items:
         if not isinstance(it, dict):
-            continue
-        sid = str(it.get("slice_id", ""))
-        if sid not in cand_ids:  # 未知切片 → 丢弃（引文核验前先挡一道）
-            continue
+            return None
+        sid = it.get("slice_id")
+        if not isinstance(sid, str) or sid not in allowed_by_slice:
+            return None
+
+        permission = it.get("permission")
+        allowed = allowed_by_slice[sid]
+        if permission is None:
+            if len(allowed) != 1:
+                return None
+            permission = next(iter(allowed))
+        elif not isinstance(permission, str) or permission not in allowed:
+            return None
+
         cls = it.get("classification")
         if cls not in ("necessary", "optional", "suspected_overreach"):
-            continue
-        quote = str(it.get("quote", "")).strip()
-        if not quote:
-            continue
+            return None
+        if not category_info.get("known", True) and cls != "optional":
+            return None
+
+        quote = it.get("quote")
+        explanation = it.get("explanation")
+        consequence = it.get("consequence", "")
+        if not isinstance(quote, str) or not quote.strip():
+            return None
+        if not isinstance(explanation, str) or not isinstance(consequence, str):
+            return None
+
+        key = (sid, permission)
+        if key in seen:
+            return None
+        seen.add(key)
         findings.append(
             Finding(
-                permission=str(it.get("permission") or cand_ids[sid]),
+                permission=permission,
                 classification=cls,
                 slice_id=sid,
-                quote=quote,
-                explanation=str(it.get("explanation", "")),
-                consequence=str(it.get("consequence", "")),
+                quote=quote.strip(),
+                explanation=explanation,
+                consequence=consequence,
             )
         )
-    return findings
+    expected = {(sid, permission) for sid, permissions in allowed_by_slice.items()
+                for permission in permissions}
+    # 提示词要求每个候选都有判定，不确定也应返回 optional，不能静默漏评。
+    return findings if seen == expected else None
 
 
 def resolve_endpoint(settings) -> tuple[str, str, str, dict] | None:
