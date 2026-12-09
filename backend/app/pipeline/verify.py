@@ -11,4 +11,5 @@ def _norm(s: str) -> str:
 
 
 def verify_finding(quote: str, slice_text: str) -> bool:
-    return _norm(quote) in _norm(slice_text)
+    normalized = _norm(quote)
+    return bool(normalized) and normalized in _norm(slice_text)

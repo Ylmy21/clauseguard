@@ -49,9 +49,24 @@ def _merge_wrapped_lines(text: str) -> str:
 
     网页/OCR 文本的换行多数只是排版（「充分理解各条\\n款内容」是一个词
     「各条款内容」被折行），中文无空格分词，行中间的换行不应切断语义。
-    句末标点后的换行不受影响（仍为切分点）。
+    句末标点、章节标题前后的换行不受影响（仍为切分点）。
     """
-    return re.sub(r"([一-鿿，、；：）】」》])\n(?=[一-鿿（【「《0-9A-Za-z])", r"\1", text)
+    lines = text.split("\n")
+    out = []
+    for i, line in enumerate(lines):
+        out.append(line)
+        if i == len(lines) - 1:
+            break
+        following = lines[i + 1]
+        if (
+            not _is_heading(line)
+            and not _is_heading(following)
+            and re.search(r"[一-鿿，、；：）】」》]$", line)
+            and re.match(r"[一-鿿（【「《0-9A-Za-z]", following)
+        ):
+            continue
+        out.append("\n")
+    return "".join(out)
 
 
 def split_sentences(text: str) -> list[str]:
@@ -118,7 +133,7 @@ def split_clauses(text: str, min_len: int = _MIN_LEN, max_len: int = _MAX_LEN) -
     # 引文核验基于切片自身文本，重叠不影响逐字匹配
     overlapped: list[tuple[str, str]] = []
     for i, (ctx, s) in enumerate(out):
-        if i > 0:
+        if i > 0 and ctx == out[i - 1][0]:
             prev_sents = split_sentences(out[i - 1][1])
             if len(prev_sents) >= 1:
                 tail = prev_sents[-1]

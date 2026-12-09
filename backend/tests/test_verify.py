@@ -27,3 +27,10 @@ def test_word_substitution_blocked():
 def test_whitespace_tolerant():
     assert verify_finding("须 允许读取通讯录", SLICE)
     assert verify_finding("须允许读取通讯录 。", SLICE)
+
+
+def test_empty_evidence_never_verifies():
+    for quote in ("", " ", "\n\t"):
+        assert not verify_finding(quote, SLICE)
+        assert not verify_finding(quote, "")
+    assert not verify_finding("须允许读取通讯录", "")

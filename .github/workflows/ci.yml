@@ -16,6 +16,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      # 只装测试所需（OCR 为懒加载，CI 不测截图链路，避免拉取 onnxruntime 大依赖）
+      # 轻量回归不装 OCR；截图链路由独立 ocr-smoke 任务验证。
       - run: pip install fastapi httpx uvicorn pydantic pydantic-settings PyYAML openai pytest
       - run: python -m pytest -q
+
+  ocr-smoke:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      # 使用已入库的合成截图，不生成图片、不需要系统中文字体或云模型。
+      - run: python -m pytest -q tests/test_ocr_e2e.py -k repository_screenshot
+        env:
+          LLM_PROVIDER: mock
