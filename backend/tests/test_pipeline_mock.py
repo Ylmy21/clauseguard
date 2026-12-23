@@ -3,6 +3,8 @@
 Mock 模式不依赖模型，CI / 无网环境可跑。真模型判定质量由 evaluation/ 评测。
 """
 
+from pathlib import Path
+
 import pytest
 
 from app.core.config import Settings
@@ -133,3 +135,36 @@ def test_input_too_long_rejected():
 def test_missing_input():
     with pytest.raises(PipelineError):
         run_review(ReviewRequest(mode="text", text="  ", app_category="拍摄美化"), _settings())
+
+
+def test_eval_capture_writes_and_off_by_default(tmp_path, monkeypatch):
+    """留存开关：默认关闭不落盘；EVAL_CAPTURE=1 时写脱敏后内容。"""
+    import json
+
+    from app.core.config import Settings
+
+    cap_dir = Path(__file__).resolve().parents[1] / "app" / "data" / "captures"
+    # 默认关闭
+    rep = run_review(
+        ReviewRequest(mode="text", text="启用滤镜前，须允许读取通讯录。", app_category="拍摄美化"),
+        Settings(llm_provider="mock", eval_capture=False),
+    )
+    assert "内测模式" not in rep.privacy_note
+    # 开启（写入真实 captures 目录，测试后清理当日文件）
+    import time as _t
+
+    today = _t.strftime("%Y-%m-%d") + ".jsonl"
+    f = cap_dir / today
+    existed = f.exists()
+    try:
+        rep2 = run_review(
+            ReviewRequest(mode="text", text="启用滤镜前，须允许读取通讯录。", app_category="拍摄美化"),
+            Settings(llm_provider="mock", eval_capture=True),
+        )
+        assert "内测模式" in rep2.privacy_note
+        assert f.exists()
+        row = json.loads(f.read_text(encoding="utf-8").strip().splitlines()[-1])
+        assert row["findings"] and row["slices"]
+    finally:
+        if not existed and f.exists():
+            f.unlink()

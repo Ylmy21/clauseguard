@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     fetch_interval: float = 3.0
     rate_limit_per_minute: int = 20  # 0 关闭限流
     log_level: str = "INFO"  # DEBUG 可看各阶段明细
+    # 内测调优留存：开启后每次审查把「脱敏后切片 + 结论」追加写入
+    # backend/data/captures/（本地 jsonl），供误报分析与规则迭代。
+    # 正式试用/公开环境保持关闭。留存的是脱敏后内容，隐私红线不破。
+    eval_capture: bool = False
 
 
 settings = Settings()

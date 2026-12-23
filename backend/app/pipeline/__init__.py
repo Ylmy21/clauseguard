@@ -10,6 +10,7 @@
 import base64
 import logging
 import time
+from pathlib import Path
 
 from ..core.config import Settings
 from ..errors import PipelineError, RedactionLeak
@@ -185,5 +186,33 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
     leak = desensitize.contains_any(rep.model_dump_json(), masked_entities)
     if leak:
         raise RedactionLeak(f"外发内容中检出 {len(leak)} 处未脱敏个人信息，已阻断")
+
+    # 8) 内测调优留存（EVAL_CAPTURE=1 时）：脱敏后切片+结论落本地 jsonl，
+    #    供 analyze_captures.py 做误报/耗时分析。正式环境保持关闭。
+    if settings.eval_capture:
+        try:
+            import json as _json
+            import time as _time
+
+            cap_dir = Path(__file__).resolve().parents[1] / "data" / "captures"
+            cap_dir.mkdir(parents=True, exist_ok=True)
+            cap_file = cap_dir / (_time.strftime("%Y-%m-%d") + ".jsonl")
+            with open(cap_file, "a", encoding="utf-8") as f:
+                f.write(_json.dumps({
+                    "ts": _time.time(),
+                    "app_category": req.app_category,
+                    "known_category": category_info.get("known", False),
+                    "mode": req.mode,
+                    "engine": engine,
+                    "slices": [s.model_dump() for s in slices],  # 脱敏后文本
+                    "findings": [f.model_dump() for f in verified],
+                    "blocked_count": blocked,
+                    "failed_batches": failed_batches,
+                    "elapsed_ms": rep.elapsed_ms,
+                    "masked_count": len(masked_entities),
+                }, ensure_ascii=False) + "\n")
+            rep.privacy_note += "（内测模式：本次审查的脱敏后内容已本地留存用于改进）"
+        except Exception as e:  # 留存失败不影响审查
+            log.warning("调优留存写入失败：%s", e)
 
     return rep
