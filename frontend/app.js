@@ -20,6 +20,29 @@ document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () 
   }
 })();
 
+// 内测成效面板：实时使用数据（透明化展示，也是答辩的成效数字）
+(async function loadStats() {
+  try {
+    const s = await (await fetch("/api/stats")).json();
+    if (!s || !s.total_reviews) return;
+    const bar = $("stats-bar");
+    const items = [
+      el("span", "chip n", "📊 内测数据（实时）"),
+      el("span", "chip n", `${s.total_reviews} 次审查`),
+      el("span", "chip g", `${s.total_uv || 0} 位独立用户`),
+      el("span", "chip r", `拦截未核验结论 ${s.total_blocked || 0} 条`),
+      el("span", "chip a", `自动脱敏 ${s.total_masked || 0} 处敏感信息`),
+    ];
+    const cats = Object.entries(s.categories || {}).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    if (cats.length) {
+      items.push(el("span", "chip p",
+        "热门类别：" + cats.map(([c, n]) => `${c} ${n}`).join(" · ")));
+    }
+    bar.replaceChildren(...items);
+    bar.style.display = "";
+  } catch (e) { /* 面板失败不影响主功能 */ }
+})();
+
 function setStatus(msg, err, busy) {
   const el = $("status");
   el.replaceChildren();

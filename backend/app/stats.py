@@ -33,6 +33,8 @@ def bump_review(
     blocked: int = 0,
     findings: int = 0,
     client_id: str | None = None,
+    category: str = "",
+    masked: int = 0,
     path: Path | None = None,
 ) -> dict:
     p = path or STATS_PATH
@@ -46,6 +48,10 @@ def bump_review(
         cur["total_reviews"] = cur.get("total_reviews", 0) + 1
         cur["total_blocked"] = cur.get("total_blocked", 0) + blocked
         cur["total_findings"] = cur.get("total_findings", 0) + findings
+        cur["total_masked"] = cur.get("total_masked", 0) + masked
+        if category:
+            cats = cur.setdefault("categories", {})
+            cats[category] = cats.get(category, 0) + 1
         cur.setdefault("first_at", time.time())
         cur["last_at"] = time.time()
         # 按日去重的独立用户（匿名 ID 哈希）
@@ -60,6 +66,12 @@ def bump_review(
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(cur, ensure_ascii=False), encoding="utf-8")
         return dict(cur)
+
+
+def total_uv(snap: dict | None = None) -> int:
+    """累计独立用户数（全周期按日去重之和——保守口径，跨日同人会重复计）。"""
+    s = snap if snap is not None else snapshot()
+    return sum(len(d.get("uv_hashes", [])) for d in (s.get("daily") or {}).values())
 
 
 def snapshot(path: Path | None = None) -> dict:

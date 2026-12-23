@@ -90,7 +90,13 @@ def review(req: ReviewRequest):
         _MODEL_GATE.release()
     # 统计只记计数（client_id 仅匿名哈希去重），绝不落盘用户内容；失败不影响审查
     try:
-        stats.bump_review(blocked=rep.blocked_count, findings=len(rep.findings), client_id=req.client_id)
+        stats.bump_review(
+            blocked=rep.blocked_count,
+            findings=len(rep.findings),
+            client_id=req.client_id,
+            category=req.app_category,
+            masked=rep.masked_count,
+        )
     except Exception:
         pass
     return rep
@@ -98,7 +104,9 @@ def review(req: ReviewRequest):
 
 @app.get("/api/stats")
 def get_stats():
-    return stats.snapshot()
+    snap = stats.snapshot()
+    snap["total_uv"] = stats.total_uv(snap)
+    return snap
 
 
 @app.post("/api/feedback")
