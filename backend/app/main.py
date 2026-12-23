@@ -20,7 +20,14 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
 
-app = FastAPI(title="ClauseGuard 条款卫士", version="0.2.1")
+app = FastAPI(
+    title="ClauseGuard 条款卫士",
+    version="0.2.1",
+    # 对外部署默认关闭交互式文档，避免暴露 API 结构（调试可在 .env 开 DOCS_ENABLED=1）
+    docs_url="/docs" if settings.docs_enabled else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if settings.docs_enabled else None,
+)
 
 # 后添加的在外层：安全头覆盖所有响应（含错误），限流只拦 POST /api/review
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])

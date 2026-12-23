@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     # backend/data/captures/（本地 jsonl），供误报分析与规则迭代。
     # 正式试用/公开环境保持关闭。留存的是脱敏后内容，隐私红线不破。
     eval_capture: bool = False
+    docs_enabled: bool = False  # /docs 与 /openapi.json 开关（对外部署保持关闭）
 
 
 settings = Settings()
