@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ClauseGuard 内测管理面板</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>ClauseGuard 内测管理面板</h1>
+    <p class="sub">数据口径：只存计数与匿名哈希，不留用户提交内容与 IP —— 与产品隐私承诺一致。</p>
+  </header>
+
+  <div class="card" id="login-card">
+    <label>管理口令（服务端 .env 的 ADMIN_TOKEN）</label>
+    <input type="password" id="token" placeholder="粘贴口令">
+    <button class="primary" id="load">加载数据</button>
+    <div class="status" id="msg"></div>
+  </div>
+
+  <div class="card" id="data-card" style="display:none">
+    <div class="chips" id="chips"></div>
+    <h2>每日趋势</h2>
+    <div id="trend"></div>
+    <h2>类别分布</h2>
+    <div id="cats"></div>
+    <h2>用户反馈（最近 50 条）</h2>
+    <div id="feedback-list"></div>
+    <h2>调优留存概况</h2>
+    <div id="captures" class="sid"></div>
+    <p class="sid" id="refreshed"></p>
+  </div>
+</div>
+<script src="admin.js"></script>
+</body>
+</html>

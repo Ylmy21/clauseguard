@@ -7,6 +7,7 @@
 
 import hashlib
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -64,7 +65,10 @@ def bump_review(
                 day["uv_hashes"].append(h)
         _prune_daily(daily)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(cur, ensure_ascii=False), encoding="utf-8")
+        # 原子写：先写临时文件再替换，服务中途被杀不会损坏统计历史
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cur, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, p)
         return dict(cur)
 
 
@@ -82,6 +86,34 @@ def snapshot(path: Path | None = None) -> dict:
         return json.loads(p.read_text(encoding="utf-8"))
     except Exception:
         return {"total_reviews": 0, "total_blocked": 0, "total_findings": 0, "daily": {}}
+
+
+def load_feedback(path: Path | None = None, limit: int = 50) -> list[dict]:
+    p = path or FEEDBACK_PATH
+    if not p.exists():
+        return []
+    rows = []
+    for line in reversed(p.read_text(encoding="utf-8").splitlines()):
+        if line.strip():
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                pass
+        if len(rows) >= limit:
+            break
+    return rows
+
+
+def capture_summary(path: Path | None = None) -> dict:
+    """调优留存概况：按天行数与体积（内容不读，只数行）。"""
+    cap_dir = path or (DATA_DIR / "captures")
+    days = {}
+    total_bytes = 0
+    for f in sorted(cap_dir.glob("*.jsonl")) if cap_dir.exists() else []:
+        n = sum(1 for _ in f.open(encoding="utf-8"))
+        days[f.stem] = n
+        total_bytes += f.stat().st_size
+    return {"days": days, "total_rows": sum(days.values()), "total_kb": round(total_bytes / 1024)}
 
 
 def save_feedback(item: dict, path: Path | None = None) -> None:

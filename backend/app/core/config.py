@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     # 正式试用/公开环境保持关闭。留存的是脱敏后内容，隐私红线不破。
     eval_capture: bool = False
     docs_enabled: bool = False  # /docs 与 /openapi.json 开关（对外部署保持关闭）
+    # 后台管理口令：留空则管理面板完全禁用；设值后请求须带 X-Admin-Token 头
+    admin_token: str = ""
 
 
 settings = Settings()

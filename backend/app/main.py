@@ -1,9 +1,10 @@
 import logging
 import threading
+import time
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -113,6 +114,33 @@ def get_stats():
 def feedback(req: FeedbackRequest):
     stats.save_feedback(req.model_dump())
     return {"ok": True, "note": "感谢反馈。我们只保存这条反馈本身，不收集任何个人数据。"}
+
+
+def _check_admin(x_admin_token: str | None) -> bool:
+    import hmac
+
+    if not settings.admin_token:
+        return False
+    return bool(x_admin_token) and hmac.compare_digest(x_admin_token, settings.admin_token)
+
+
+@app.get("/api/admin/overview")
+def admin_overview(x_admin_token: str | None = Header(None, alias="X-Admin-Token")):
+    """内测数据总览（口令保护；未配置 ADMIN_TOKEN 时面板禁用）。"""
+    if not _check_admin(x_admin_token):
+        raise HTTPException(status_code=403, detail={"message": "管理口令错误或未配置"})
+    snap = stats.snapshot()
+    snap["total_uv"] = stats.total_uv(snap)
+    return {
+        "stats": snap,
+        "daily_trend": [
+            {"date": d, "reviews": v.get("reviews", 0), "uv": len(v.get("uv_hashes", []))}
+            for d, v in sorted((snap.get("daily") or {}).items())
+        ],
+        "feedback": stats.load_feedback(),
+        "captures": stats.capture_summary(),
+        "generated_at": time.time(),
+    }
 
 
 frontend_dir = Path(__file__).resolve().parents[2] / "frontend"
