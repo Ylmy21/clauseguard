@@ -1,5 +1,7 @@
-// 管理面板：口令存 sessionStorage（仅本机浏览器），请求带 X-Admin-Token。
+// 管理面板：口令只存内存变量（刷新页面即需重输），请求带 X-Admin-Token。
+// 服务端对无/错口令一律 403；本页面不持久化任何凭据。
 const $ = (id) => document.getElementById(id);
+let adminToken = "";
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -9,9 +11,9 @@ function el(tag, cls, text) {
 }
 
 async function load() {
-  const token = $("token").value.trim() || sessionStorage.getItem("cg_admin") || "";
+  const token = $("token").value.trim() || adminToken;
   if (!token) { $("msg").textContent = "请输入口令"; return; }
-  sessionStorage.setItem("cg_admin", token);
+  adminToken = token;
   $("msg").textContent = "加载中…";
   try {
     const resp = await fetch("/api/admin/overview", { headers: { "X-Admin-Token": token } });
@@ -34,7 +36,7 @@ function fmtTime(ts) {
 }
 
 async function loadCaptures() {
-  const token = sessionStorage.getItem("cg_admin") || "";
+  const token = adminToken;
   try {
     const resp = await fetch("/api/admin/captures?limit=30", { headers: { "X-Admin-Token": token } });
     if (!resp.ok) return;
