@@ -195,7 +195,9 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
             import json as _json
             import time as _time
 
-            cap_dir = Path(__file__).resolve().parents[1] / "data" / "captures"
+            from .. import stats as _stats
+
+            cap_dir = _stats.DATA_DIR / "captures"  # 与统计/反馈同目录（backend/data/）
             cap_dir.mkdir(parents=True, exist_ok=True)
             cap_file = cap_dir / (_time.strftime("%Y-%m-%d") + ".jsonl")
             with open(cap_file, "a", encoding="utf-8") as f:
