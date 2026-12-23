@@ -12,9 +12,9 @@ CSP = (
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """按客户端 IP 的固定窗口限流，默认只限 POST /api/review。limit=0 关闭。"""
+    """按客户端 IP 的固定窗口限流，拦所有写操作（POST /api/*）。limit=0 关闭。"""
 
-    def __init__(self, app, path_prefix: str = "/api/review", limit: int = 20, window: int = 60):
+    def __init__(self, app, path_prefix: str = "/api/", limit: int = 20, window: int = 60):
         super().__init__(app)
         self.path_prefix = path_prefix
         self.limit = limit
