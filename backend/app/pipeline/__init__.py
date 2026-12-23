@@ -10,6 +10,7 @@
 import base64
 import logging
 import time
+from collections import Counter
 from pathlib import Path
 
 from ..core.config import Settings
@@ -210,6 +211,7 @@ def run_review(req: ReviewRequest, settings: Settings) -> Report:
                     "failed_batches": failed_batches,
                     "elapsed_ms": rep.elapsed_ms,
                     "masked_count": len(masked_entities),
+                    "masked_types": dict(Counter(e["type"] for e in masked_entities)),
                 }, ensure_ascii=False) + "\n")
             rep.privacy_note += "（内测模式：本次审查的脱敏后内容已本地留存用于改进）"
         except Exception as e:  # 留存失败不影响审查

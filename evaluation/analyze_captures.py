@@ -55,6 +55,13 @@ def main():
 
     print(f"累计结论 {findings_total} 条（拦截 {blocked_total}，拦截率 "
           f"{blocked_total / max(findings_total + blocked_total, 1):.1%}）")
+    masked_rows = [r for r in rows if r.get("masked_count")]
+    if masked_rows:
+        types = Counter()
+        for r in masked_rows:
+            types.update(r.get("masked_types") or {})
+        print(f"含脱敏替换的审查 {len(masked_rows)}/{len(rows)}：{dict(types)}")
+        print("（误报分析时若高误报样本集中于含脱敏替换的审查，优先在合成样本上回归脱敏规则）")
     print(f"耗时：中位 {pct(elapsed, 0.5)/1000:.1f}s · P90 {pct(elapsed, 0.9)/1000:.1f}s · "
           f"最大 {max(elapsed)/1000:.1f}s")
     print(f"审查类别分布：{dict(cat_cnt.most_common(5))}")
