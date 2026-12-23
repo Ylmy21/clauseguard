@@ -1,4 +1,5 @@
 import logging
+import threading
 from pathlib import Path
 
 import httpx
@@ -68,12 +69,25 @@ def categories():
     return sorted(rules_mod.load_categories().keys())
 
 
+# 模型并发闸：上游（智谱 Coding Plan）实测并发约 5，超额会被拒。
+# 信号量让超额请求排队等待而不是失败（等待上限 180s，超时友好提示）。
+_MODEL_GATE = threading.Semaphore(5)
+
+
 @app.post("/api/review")
 def review(req: ReviewRequest):
+    if not _MODEL_GATE.acquire(timeout=180):
+        raise HTTPException(
+            status_code=503,
+            detail={"message": "当前使用人数较多", "hint": "请稍等片刻后重试。"},
+        )
     try:
-        rep = run_review(req, settings)
-    except PipelineError as e:
-        raise HTTPException(status_code=422, detail={"message": str(e), "hint": e.hint})
+        try:
+            rep = run_review(req, settings)
+        except PipelineError as e:
+            raise HTTPException(status_code=422, detail={"message": str(e), "hint": e.hint})
+    finally:
+        _MODEL_GATE.release()
     # 统计只记计数（client_id 仅匿名哈希去重），绝不落盘用户内容；失败不影响审查
     try:
         stats.bump_review(blocked=rep.blocked_count, findings=len(rep.findings), client_id=req.client_id)
