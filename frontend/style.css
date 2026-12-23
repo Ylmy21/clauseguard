@@ -76,6 +76,9 @@ label.warn { color: var(--amber); background: var(--amber-bg); border-radius: 6p
 .tbar { background: #1f6feb; border-radius: 4px; min-width: 4px; height: 16px; }
 .tnum { color: var(--muted); }
 #feedback-list .finding { margin-top: 8px; }
+.caprow { border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; margin-top: 8px; }
+.caprow summary { cursor: pointer; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.caprow .finding { margin-top: 8px; }
 .crop-stage { position: relative; display: inline-block; max-width: 100%;
   border: 1px solid var(--line); border-radius: 6px; overflow: hidden; user-select: none; }
 .crop-stage img { display: block; max-width: 100%; }

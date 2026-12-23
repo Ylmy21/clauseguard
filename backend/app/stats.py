@@ -116,6 +116,40 @@ def capture_summary(path: Path | None = None) -> dict:
     return {"days": days, "total_rows": sum(days.values()), "total_kb": round(total_bytes / 1024)}
 
 
+def load_captures(limit: int = 30, cap_dir: Path | None = None) -> list[dict]:
+    """最近 N 次审查的明细（脱敏后内容，供管理面板展示）。
+
+    返回摘要 + findings 全量（不含切片全文，控制体积）。
+    """
+    d = cap_dir or (DATA_DIR / "captures")
+    rows: list[dict] = []
+    if not d.exists():
+        return rows
+    for f in sorted(d.glob("*.jsonl"), reverse=True):
+        lines = f.read_text(encoding="utf-8").splitlines()
+        for line in reversed(lines):
+            if len(rows) >= limit:
+                return rows
+            if not line.strip():
+                continue
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            rows.append({
+                "ts": r.get("ts"),
+                "app_category": r.get("app_category"),
+                "mode": r.get("mode"),
+                "engine": r.get("engine"),
+                "elapsed_ms": r.get("elapsed_ms"),
+                "blocked_count": r.get("blocked_count"),
+                "masked_count": r.get("masked_count"),
+                "slice_count": len(r.get("slices") or []),
+                "findings": r.get("findings") or [],
+            })
+    return rows
+
+
 def save_feedback(item: dict, path: Path | None = None) -> None:
     p = path or FEEDBACK_PATH
     with LOCK:

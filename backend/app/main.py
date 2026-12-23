@@ -143,5 +143,13 @@ def admin_overview(x_admin_token: str | None = Header(None, alias="X-Admin-Token
     }
 
 
+@app.get("/api/admin/captures")
+def admin_captures(limit: int = 30, x_admin_token: str | None = Header(None, alias="X-Admin-Token")):
+    """最近 N 次审查明细（脱敏后内容；口令保护）。"""
+    if not _check_admin(x_admin_token):
+        raise HTTPException(status_code=403, detail={"message": "管理口令错误或未配置"})
+    return {"rows": stats.load_captures(limit=min(max(limit, 1), 100))}
+
+
 frontend_dir = Path(__file__).resolve().parents[2] / "frontend"
 app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")

@@ -32,10 +32,51 @@ function fmtTime(ts) {
   return d.toLocaleDateString("zh-CN") + " " + d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
 }
 
+async function loadCaptures() {
+  const token = sessionStorage.getItem("cg_admin") || "";
+  try {
+    const resp = await fetch("/api/admin/captures?limit=30", { headers: { "X-Admin-Token": token } });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const box = $("cap-list");
+    box.replaceChildren();
+    if (!data.rows.length) {
+      box.append(el("p", "sid", "暂无审查留存（EVAL_CAPTURE 开启后，每次审查都会记录在此）"));
+      return;
+    }
+    data.rows.forEach((r, idx) => {
+      const det = el("details");
+      det.className = "caprow";
+      const sum = el("summary");
+      sum.append(el("span", "chip n", fmtTime(r.ts)));
+      sum.append(el("span", "chip p", r.app_category || "?"));
+      sum.append(el("span", "chip a", `${(r.findings || []).length} 条结论`));
+      if (r.blocked_count) sum.append(el("span", "chip r", `拦截 ${r.blocked_count}`));
+      if (r.masked_count) sum.append(el("span", "chip g", `脱敏 ${r.masked_count}`));
+      sum.append(el("span", "sid", `　${r.slice_count} 切片 · ${(r.elapsed_ms / 1000).toFixed(1)}s · ${r.engine || "-"}`));
+      det.append(sum);
+      (r.findings || []).forEach((f) => {
+        const row = el("div", "finding " + (f.kind === "risk_clause" ? "risk_clause" : (f.classification || "")));
+        const head = el("div");
+        head.append(el("span", "badge " + (f.kind === "risk_clause" ? "risk_clause" : f.classification),
+          f.kind === "risk_clause" ? "风险条款" : (["necessary", "optional", "suspected_overreach"].includes(f.classification)
+            ? ["必要", "可选", "疑似越权"][["necessary", "optional", "suspected_overreach"].indexOf(f.classification)] : "?")));
+        head.append(el("span", "perm", f.permission || f.clause_type || "?"));
+        row.append(head);
+        if (f.quote) row.append(el("blockquote", null, "“" + f.quote + "”"));
+        if (f.explanation) row.append(el("div", "", "解释：" + f.explanation));
+        det.append(row);
+      });
+      box.append(det);
+    });
+  } catch (e) { /* 明细加载失败不影响面板 */ }
+}
+
 function render(d) {
   const s = d.stats;
   $("login-card").style.display = "none";
   $("data-card").style.display = "";
+  loadCaptures();
   $("chips").replaceChildren(
     el("span", "chip n", `总审查 ${s.total_reviews} 次`),
     el("span", "chip g", `独立用户 ${s.total_uv} 位（按日哈希累计）`),
