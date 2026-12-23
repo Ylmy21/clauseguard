@@ -26,6 +26,7 @@ async function load() {
 
 $("load").addEventListener("click", load);
 $("token").addEventListener("keydown", (e) => { if (e.key === "Enter") load(); });
+$("refresh").addEventListener("click", load);
 
 function fmtTime(ts) {
   const d = new Date(ts * 1000);
