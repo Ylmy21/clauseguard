@@ -143,7 +143,7 @@ def test_eval_capture_writes_and_off_by_default(tmp_path, monkeypatch):
 
     from app.core.config import Settings
 
-    cap_dir = Path(__file__).resolve().parents[1] / "app" / "data" / "captures"
+    cap_dir = Path(__file__).resolve().parents[1] / "data" / "captures"
     # 默认关闭
     rep = run_review(
         ReviewRequest(mode="text", text="启用滤镜前，须允许读取通讯录。", app_category="拍摄美化"),
