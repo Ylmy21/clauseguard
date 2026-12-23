@@ -77,8 +77,8 @@ async function loadCaptures() {
 
 function render(d) {
   const s = d.stats;
-  $("login-card").style.display = "none";
-  $("data-card").style.display = "";
+  $("login-card").classList.add("hidden");
+  $("data-card").classList.remove("hidden");
   loadCaptures();
   $("chips").replaceChildren(
     el("span", "chip n", `总审查 ${s.total_reviews} 次`),

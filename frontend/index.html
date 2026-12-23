@@ -48,18 +48,18 @@
     </div>
   </div>
 
-  <div class="card" id="report-card" style="display:none">
-    <div id="category-hint" class="hintbar" style="display:none"></div>
+  <div class="card hidden" id="report-card">
+    <div id="category-hint" class="hintbar hidden"></div>
     <div class="chips" id="chips"></div>
     <p id="summary" style="font-size:14px"></p>
 
     <h2>权限条款</h2>
     <div id="findings"></div>
 
-    <h2 id="risk-title" style="display:none">风险条款提示（自动续费 / 第三方共享 / AI 训练等）</h2>
+    <h2 id="risk-title" class="hidden">风险条款提示（自动续费 / 第三方共享 / AI 训练等）</h2>
     <div id="riskfindings"></div>
 
-    <details id="ocr-preview-box" style="display:none">
+    <details id="ocr-preview-box" class="hidden">
       <summary>系统识别与审查的区域（<span style="color:#1a9441">绿框=已审查</span> / <span style="color:#dc2828">红框=已忽略</span>——若混入聊天等无关窗口，请返回重新裁剪截图）</summary>
       <img id="ocr-preview" alt="识别区域回显">
     </details>
@@ -79,7 +79,7 @@
     </div>
   </div>
 
-  <div id="stats-bar" class="statsbar" style="display:none"></div>
+  <div id="stats-bar" class="statsbar hidden"></div>
   <footer id="privacy"></footer>
 </div>
 <script src="app.js"></script>

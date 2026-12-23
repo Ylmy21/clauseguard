@@ -39,7 +39,7 @@ document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () 
         "热门类别：" + cats.map(([c, n]) => `${c} ${n}`).join(" · ")));
     }
     bar.replaceChildren(...items);
-    bar.style.display = "";
+    bar.classList.remove("hidden");
   } catch (e) { /* 面板失败不影响主功能 */ }
 })();
 
@@ -157,7 +157,7 @@ async function croppedBase64(file) {
       await img.decode(); // 等图片真正解码完成，再谈布局
     } catch (e) {
       setStatus("该图片格式无法预览（请另存为 PNG/JPG 后重试）", true);
-      $("crop-wrap").style.display = "none";
+      $("crop-wrap").classList.add("hidden");
       cropRect = null;
       return;
     }
@@ -360,15 +360,15 @@ function renderMarked(container, text, quotes, boldWords) {
 function render(rep) {
   if (rep.category_hint) {
     $("category-hint").textContent = "⚠ " + rep.category_hint;
-    $("category-hint").style.display = "";
+    $("category-hint").classList.remove("hidden");
   } else {
-    $("category-hint").style.display = "none";
+    $("category-hint").classList.add("hidden");
   }
   if (rep.ocr_preview) { // 所见即所审：回显系统识别的区域
     $("ocr-preview").src = rep.ocr_preview;
-    $("ocr-preview-box").style.display = "";
+    $("ocr-preview-box").classList.remove("hidden");
   } else {
-    $("ocr-preview-box").style.display = "none";
+    $("ocr-preview-box").classList.add("hidden");
   }
   const perms = rep.findings.filter((f) => f.kind === "permission");
   const risks = rep.findings.filter((f) => f.kind === "risk_clause");
@@ -397,7 +397,7 @@ function render(rep) {
 
   const rf = $("riskfindings");
   rf.replaceChildren();
-  $("risk-title").style.display = risks.length ? "" : "none";
+  $("risk-title").classList.toggle("hidden", !risks.length);
   risks.forEach((f) => rf.append(riskCard(f)));
 
   const quotesBySlice = {};
@@ -435,6 +435,6 @@ function render(rep) {
   });
 
   $("privacy").textContent = rep.privacy_note;
-  $("report-card").style.display = "";
+  $("report-card").classList.remove("hidden");
   $("report-card").scrollIntoView({ behavior: "smooth" });
 }
